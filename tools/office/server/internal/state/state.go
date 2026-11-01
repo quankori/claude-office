@@ -266,6 +266,27 @@ func (o *Office) setPlan(s *Session, key, status, source string, ts time.Time) b
 	return true
 }
 
+// ProjectForCwd returns the project of a session working in cwd; ok is false for folders no session uses.
+func (o *Office) ProjectForCwd(cwd string) (project string, ok bool) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	for _, s := range o.sessions {
+		if cwd != "" && s.Cwd == cwd {
+			return s.Project, true
+		}
+	}
+	return "", false
+}
+
+// SetPlanStatus records a status read from disk (for example after an approval in the dashboard) and returns
+// the plan list.
+func (o *Office) SetPlanStatus(cwd, project, ticketKey, status string, ts time.Time) []Plan {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	o.setPlan(&Session{Cwd: cwd, Project: project}, ticketKey, status, "file", ts)
+	return o.planList()
+}
+
 func (o *Office) planList() []Plan {
 	out := make([]Plan, 0, len(o.plans))
 	for _, p := range o.plans {

@@ -1,8 +1,10 @@
-import { OfficeScene } from './office/OfficeScene';
+import { FarmScene } from './farm/FarmScene';
 import { useHistoryLiveRefresh } from './queries/history';
 import { useLiveSync } from './store/useLiveSync';
-import { AgentHistory, AgentList, Timeline } from './ui/Panel';
-import { AlertsButton, ConnectionBadge, RoomTabs } from './ui/TopBar';
+import { ActivityPanel } from './ui/ActivityPanel';
+import { SessionsPanel } from './ui/SessionsPanel';
+import { Toolbar } from './ui/Toolbar';
+import { TopBar } from './ui/TopBar';
 
 export function App() {
   useLiveSync();
@@ -10,22 +12,14 @@ export function App() {
 
   return (
     <div className="app">
-      <header className="topbar">
-        <h1>AI Office</h1>
-        <RoomTabs />
-        <div className="spacer" />
-        <AlertsButton />
-        <ConnectionBadge />
-      </header>
+      <TopBar />
       <main className="layout">
+        <SessionsPanel />
         <section className="stage">
-          <OfficeScene />
+          <FarmScene />
+          <Toolbar />
         </section>
-        <aside className="panel">
-          <AgentList />
-          <AgentHistory />
-          <Timeline />
-        </aside>
+        <ActivityPanel />
       </main>
     </div>
   );

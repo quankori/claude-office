@@ -51,6 +51,9 @@ type Server struct {
 
 	mu  sync.Mutex // keeps the order: assign seq → update state → publish SSE
 	seq int64
+
+	permMu sync.Mutex
+	perms  map[string]*pendingPermission
 }
 
 // New creates a Server.
@@ -68,7 +71,7 @@ func New(opt Options) *Server {
 	for _, o := range opt.AllowedOrigins {
 		origins[o] = true
 	}
-	return &Server{opt: opt, origins: origins, seq: opt.StartSeq}
+	return &Server{opt: opt, origins: origins, seq: opt.StartSeq, perms: map[string]*pendingPermission{}}
 }
 
 // Handler returns the http.Handler with every route.
@@ -79,6 +82,11 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /stream", s.stream)
 	mux.HandleFunc("GET /history", s.getHistory)
 	mux.HandleFunc("GET /sessions", s.getSessions)
+	mux.HandleFunc("POST /permissions", s.postPermission)
+	mux.HandleFunc("GET /permissions/{id}/wait", s.waitPermission)
+	mux.HandleFunc("POST /permissions/{id}/decide", s.decidePermission)
+	mux.HandleFunc("GET /plan", s.getPlan)
+	mux.HandleFunc("POST /plan/approve", s.approvePlan)
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "bootId": s.opt.BootID, "clients": s.opt.Hub.Count()})
 	})
@@ -137,7 +145,10 @@ func (s *Server) getState(w http.ResponseWriter, _ *http.Request) {
 	s.mu.Lock()
 	snap := s.opt.Office.Snapshot(s.opt.Now(), s.opt.BootID, s.seq)
 	s.mu.Unlock()
-	writeJSON(w, http.StatusOK, snap)
+	s.permMu.Lock()
+	perms := s.permissionList()
+	s.permMu.Unlock()
+	writeJSON(w, http.StatusOK, stateWithPermissions{Snapshot: snap, Permissions: perms})
 }
 
 // Purge removes stale agents/sessions and tells the clients.

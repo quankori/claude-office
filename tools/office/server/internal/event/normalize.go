@@ -14,7 +14,7 @@ const maxTarget = 160
 
 var (
 	commandRe  = regexp.MustCompile(`(?i)^\s*/(ticket|implement|approve|review)\b\s*([a-z][a-z0-9]+-[0-9]+)?`)
-	planPathRe = regexp.MustCompile(`(?:^|/)\.claude/work/([A-Z][A-Z0-9]+-[0-9]+)/plan\.md$`)
+	planPathRe = regexp.MustCompile(`(?:^|/)\.claude/work/([A-Z][A-Z0-9]+-[0-9]+)/(?:plan|approval|done|dropped)\.md$`)
 )
 
 // Normalize turns a hook JSON body into an Event. now is the receive time (used as TS).
@@ -94,7 +94,8 @@ func ParseCommand(prompt string) (command, ticketKey string) {
 	return strings.ToLower(m[1]), strings.ToUpper(m[2])
 }
 
-// PlanKeyFromPath returns the ticket key if path is .claude/work/<KEY>/plan.md.
+// PlanKeyFromPath returns the ticket key if path is .claude/work/<KEY>/{plan,approval,done,dropped}.md:
+// writing one of them can change the ticket's status.
 func PlanKeyFromPath(p string) string {
 	m := planPathRe.FindStringSubmatch(filepath.ToSlash(p))
 	if m == nil {

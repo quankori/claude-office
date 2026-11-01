@@ -161,3 +161,26 @@ func TestStaleAndPurge(t *testing.T) {
 		t.Fatal("the next purge must be empty")
 	}
 }
+
+func TestReadPlanStatusFileDoneAndDropped(t *testing.T) {
+	cwd := t.TempDir()
+	dir := filepath.Join(cwd, ".claude", "work", "ABC-9")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "plan.md"), []byte("Status: APPROVED\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if st, ok := state.ReadPlanStatusFile(cwd, "ABC-9"); !ok || st != state.PlanApproved {
+		t.Fatalf("status = %q, %v", st, ok)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "done.md"), []byte("shipped\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if st, _ := state.ReadPlanStatusFile(cwd, "ABC-9"); st != state.PlanDone {
+		t.Fatalf("status with done.md = %q, want DONE", st)
+	}
+	if _, ok := state.ReadPlanStatusFile("relative/path", "ABC-9"); ok {
+		t.Fatal("a relative folder must be refused")
+	}
+}

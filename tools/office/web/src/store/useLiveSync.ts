@@ -68,6 +68,8 @@ export function useLiveSync(): void {
       onPurge: (msg) => {
         if (!syncing) store().applyPurge(msg);
       },
+      onPermissions: (msg) => store().setPermissions(msg.permissions ?? []),
+      onPlans: (msg) => store().setPlans(msg.plans ?? []),
     });
 
     return () => {

@@ -1,56 +1,14 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
+import { useView } from '../farm/view';
+import { useT } from '../i18n';
 import { enableAlerts } from '../notify';
-import { useOfficeStore, type Connection } from '../store/office';
-import { roomLabel } from './format';
+import { useOfficeStore } from '../store/office';
+import { useNow } from '../useHeldValue';
+import { CowFace, Icon } from './icons';
 
-const CONNECTION_LABELS: Record<Connection, string> = {
-  live: 'Live',
-  connecting: 'Syncing…',
-  offline: 'Offline, retrying…',
-};
-
-export function RoomTabs() {
-  const sessions = useOfficeStore(useShallow((s) => Object.values(s.sessions)));
-  const selected = useOfficeStore((s) => s.selectedSessionId);
-  const select = useOfficeStore((s) => s.selectSession);
-  const attentionRooms = useOfficeStore(
-    useShallow((s) => Object.values(s.agents).filter((a) => a.attention).map((a) => a.sessionId)),
-  );
-  const sorted = useMemo(
-    () => [...sessions].sort((a, b) => Date.parse(a.firstSeen) - Date.parse(b.firstSeen)),
-    [sessions],
-  );
-
-  if (sorted.length === 0) return <span className="muted">No rooms yet</span>;
-  return (
-    <nav className="rooms" aria-label="Rooms (sessions)">
-      {sorted.map((s) => (
-        <button
-          key={s.id}
-          type="button"
-          className={['room', s.id === selected && 'active', s.ended && 'ended'].filter(Boolean).join(' ')}
-          onClick={() => select(s.id)}
-          title={s.cwd}
-        >
-          {attentionRooms.includes(s.id) && <span className="badge">!</span>}
-          {roomLabel(s)}
-        </button>
-      ))}
-    </nav>
-  );
-}
-
-export function ConnectionBadge() {
-  const connection = useOfficeStore((s) => s.connection);
-  return (
-    <span className={`conn conn-${connection}`} role="status">
-      {CONNECTION_LABELS[connection]}
-    </span>
-  );
-}
-
-export function AlertsButton() {
+function AlertsButton() {
+  const t = useT();
   const on = useOfficeStore((s) => s.alertsOn);
   const setOn = useOfficeStore((s) => s.setAlertsOn);
   const [error, setError] = useState<string | null>(null);
@@ -63,16 +21,68 @@ export function AlertsButton() {
     try {
       const ok = await enableAlerts();
       setOn(ok);
-      setError(ok ? null : 'The browser is blocking notifications');
+      setError(ok ? null : t('alertsBlocked'));
     } catch {
-      setError('Could not enable sound/notifications');
+      setError(t('alertsFailed'));
     }
   };
 
   return (
-    <button type="button" className={`alerts ${on ? 'on' : ''}`} onClick={() => void toggle()} title={error ?? undefined}>
-      {on ? 'Alerts: on' : 'Enable alerts & sound'}
-      {error && <span className="error"> ({error})</span>}
+    <button
+      type="button"
+      className={`top-btn ${on ? 'on' : ''}`}
+      onClick={() => void toggle()}
+      title={error ?? (on ? t('alertsOnHint') : t('alertsOffHint'))}
+    >
+      <Icon name="bell" size={17} />
+      <span>{on ? t('alertsOn') : t('alerts')}</span>
     </button>
+  );
+}
+
+function LanguageSwitch() {
+  const t = useT();
+  const lang = useView((s) => s.lang);
+  const setLang = useView((s) => s.setLang);
+  return (
+    <div className="lang" role="group" aria-label={t('language')}>
+      {(['vi', 'en'] as const).map((l) => (
+        <button key={l} type="button" className={lang === l ? 'on' : ''} onClick={() => setLang(l)}>
+          {l.toUpperCase()}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export function TopBar() {
+  const t = useT();
+  const connection = useOfficeStore((s) => s.connection);
+  const demo = useOfficeStore(useShallow((s) => Object.keys(s.sessions).some((id) => id.startsWith('replay-'))));
+  const attention = useOfficeStore(useShallow((s) => Object.values(s.agents).filter((a) => a.attention).length));
+  const now = useNow(10_000);
+  return (
+    <header className="topbar">
+      <div className="brand">
+        <span className="logo">
+          <CowFace size={30} />
+        </span>
+        <h1>AI Office</h1>
+        <span className="clock mono">{new Date(now).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })}</span>
+        {demo && <span className="badge-demo">{t('demo')}</span>}
+      </div>
+      <div className="spacer" />
+      {attention > 0 && (
+        <span className="top-alert">
+          <Icon name="attention" size={15} /> {attention === 1 ? t('cowNeedsYou') : t('cowsNeedYou', { n: attention })}
+        </span>
+      )}
+      <span className={`conn conn-${connection}`} role="status">
+        <span className="dot" />
+        {connection === 'live' ? t('connLive') : connection === 'connecting' ? t('connSyncing') : t('connOffline')}
+      </span>
+      <LanguageSwitch />
+      <AlertsButton />
+    </header>
   );
 }

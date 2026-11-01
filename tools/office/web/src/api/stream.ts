@@ -1,4 +1,4 @@
-import type { HelloMsg, PurgeMsg, StreamEventMsg } from '../types';
+import type { HelloMsg, PermissionsMsg, PlansMsg, PurgeMsg, StreamEventMsg } from '../types';
 
 export interface StreamHandlers {
   onOpen: () => void;
@@ -6,6 +6,8 @@ export interface StreamHandlers {
   onHello: (msg: HelloMsg) => void;
   onEvent: (msg: StreamEventMsg) => void;
   onPurge: (msg: PurgeMsg) => void;
+  onPermissions: (msg: PermissionsMsg) => void;
+  onPlans: (msg: PlansMsg) => void;
 }
 
 const WATCHDOG_MS = 45_000; // the server pings every 15s; 45s of silence means the connection is gone
@@ -82,6 +84,16 @@ export function connectStream(h: StreamHandlers): { close: () => void } {
       arm();
       const msg = parse<PurgeMsg>(e);
       if (msg) h.onPurge(msg);
+    });
+    source.addEventListener('permissions', (e) => {
+      arm();
+      const msg = parse<PermissionsMsg>(e);
+      if (msg) h.onPermissions(msg);
+    });
+    source.addEventListener('plans', (e) => {
+      arm();
+      const msg = parse<PlansMsg>(e);
+      if (msg) h.onPlans(msg);
     });
   }
 

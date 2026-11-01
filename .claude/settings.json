@@ -127,6 +127,7 @@
       { "hooks": [{ "type": "command", "command": "bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/office-emit.sh\"", "timeout": 5 }] }
     ],
     "UserPromptSubmit": [
+      { "hooks": [{ "type": "command", "command": "bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/ticket-lock.sh\"", "timeout": 5 }] },
       { "hooks": [{ "type": "command", "command": "bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/git-intent.sh\"", "timeout": 5 }] },
       { "hooks": [{ "type": "command", "command": "bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/office-emit.sh\"", "timeout": 5 }] }
     ],
@@ -153,7 +154,8 @@
       { "hooks": [{ "type": "command", "command": "bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/office-emit.sh\"", "timeout": 5 }] }
     ],
     "PermissionRequest": [
-      { "hooks": [{ "type": "command", "command": "bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/office-emit.sh\"", "timeout": 5 }] }
+      { "hooks": [{ "type": "command", "command": "bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/office-emit.sh\"", "timeout": 5 }] },
+      { "hooks": [{ "type": "command", "command": "bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/permission-relay.sh\"", "timeout": 75 }] }
     ],
     "Notification": [
       { "hooks": [{ "type": "command", "command": "bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/office-emit.sh\"", "timeout": 5 }] }

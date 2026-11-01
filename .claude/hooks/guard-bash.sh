@@ -121,6 +121,11 @@ case "$CMD" in
   *.claude/work/.sessions* | *.git-intent*) block "the git-intent record is written only by the git-intent.sh hook from the user's own message" ;;
 esac
 
+# Approving in the AI Office dashboard (permission prompts, plans) is the user's job, never Claude's.
+case "$(printf '%s' "$CMD" | tr '[:upper:]' '[:lower:]')" in
+  *x-ai-office* | */permissions/*/decide* | */plan/approve*) block "approvals in the AI Office dashboard are for the user only" ;;
+esac
+
 # Secrets belong to the MCP servers (scripts/mcp-run.sh), never to a shell command.
 SECRET_VAR=$(printf '%s' "$CMD_CODE" | grep -oE '\$\{?[A-Za-z_]*(TOKEN|SECRET|PASSWORD|PASSWD|API_KEY|APIKEY|PRIVATE_KEY|CREDENTIAL|DATABASE_URI|DATABASE_URL|_DSN)[A-Za-z0-9_]*' | head -n 1)
 [ -z "$SECRET_VAR" ] || block "the command reads a secret environment variable ($SECRET_VAR). Tokens are only for the MCP servers"

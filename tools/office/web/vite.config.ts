@@ -8,11 +8,15 @@ const target = `http://${host}:${apiPort}`;
 
 // The UI calls the API on its own origin; Vite proxies to the Go backend.
 const proxy = Object.fromEntries(
-  ['/state', '/stream', '/history', '/sessions', '/healthz'].map((path) => [path, { target }]),
+  ['/state', '/stream', '/history', '/sessions', '/healthz', '/permissions', '/plan'].map((path) => [path, { target }]),
 );
 
 export default defineConfig({
   plugins: [react()],
+  build: {
+    chunkSizeWarningLimit: 1200,
+    rollupOptions: { output: { manualChunks: { three: ['three', '@react-three/fiber', '@react-three/drei'] } } },
+  },
   server: { host, port: webPort, strictPort: true, proxy },
   preview: { host, port: webPort, strictPort: true, proxy },
   test: { environment: 'node', include: ['src/**/*.test.ts'] },

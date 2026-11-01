@@ -1,3 +1,4 @@
+import type { Lang } from '../farm/view';
 import type { AgentState } from '../types';
 
 export interface RolePalette {
@@ -27,19 +28,45 @@ const ROLE_LABELS: Record<string, string> = {
   'db-reader': 'DB reader',
 };
 
+const ROLE_LABELS_VI: Record<string, string> = {
+  lead: 'Bò đầu đàn',
+  'ticket-analyst': 'Phân tích ticket',
+  'backend-go': 'Backend Go',
+  'frontend-react': 'Frontend React',
+  'qa-automation': 'QA tự động',
+  'compat-reviewer': 'Review tương thích',
+  'db-reader': 'Đọc DB',
+};
+
+const STATE_LABELS_VI: Record<AgentState, string> = {
+  idle: 'Rảnh',
+  thinking: 'Đang nghĩ',
+  reading: 'Đang đọc',
+  typing: 'Đang gõ',
+  terminal: 'Chạy lệnh',
+  jira: 'Ở bảng Jira',
+  db: 'Ở bồn sữa (DB)',
+  delegating: 'Giao việc',
+  working: 'Đang làm',
+  waiting: 'Cần bạn',
+  arriving: 'Đang tới',
+  break: 'Nghỉ ăn cỏ',
+  ended: 'Đã xong',
+};
+
 export const STATE_LABELS: Record<AgentState, string> = {
   idle: 'Idle',
   thinking: 'Thinking',
   reading: 'Reading',
   typing: 'Typing',
   terminal: 'Terminal',
-  jira: 'At Jira board',
-  db: 'At DB rack',
+  jira: 'At the Jira board',
+  db: 'At the milk tanks (DB)',
   delegating: 'Delegating',
   working: 'Working',
   waiting: 'Needs you',
   arriving: 'Arriving',
-  break: 'Coffee break',
+  break: 'Munching hay',
   ended: 'Ended',
 };
 
@@ -53,13 +80,14 @@ export function paletteFor(role: string): RolePalette {
   const known = ROLE_PALETTES[role];
   if (known) return known;
   const hue = hashHue(role);
-  return { shirt: `hsl(${hue} 30% 58%)`, shirtDark: `hsl(${hue} 30% 45%)`, hair: '#4a3a2e' };
+  return { shirt: `hsl(${hue}, 30%, 58%)`, shirtDark: `hsl(${hue}, 30%, 45%)`, hair: '#4a3a2e' };
 }
 
-export function roleLabel(role: string): string {
-  return ROLE_LABELS[role] ?? role;
+export function roleLabel(role: string, lang: Lang = 'en'): string {
+  return (lang === 'vi' ? ROLE_LABELS_VI[role] : undefined) ?? ROLE_LABELS[role] ?? role;
 }
 
-export function stateLabel(state: AgentState | ''): string {
-  return state ? STATE_LABELS[state] ?? state : '—';
+export function stateLabel(state: AgentState | '', lang: Lang = 'en'): string {
+  if (!state) return '—';
+  return (lang === 'vi' ? STATE_LABELS_VI[state] : STATE_LABELS[state]) ?? state;
 }

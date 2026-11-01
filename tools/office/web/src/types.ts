@@ -60,6 +60,27 @@ export interface SessionView {
   ended: boolean;
 }
 
+export interface PermissionView {
+  id: string;
+  sessionId: string;
+  agentKey: string;
+  role: string;
+  project: string;
+  tool: string;
+  target: string;
+  createdAt: string;
+  expiresAt: string;
+}
+
+export interface PermissionsMsg {
+  permissions: PermissionView[] | null;
+}
+
+export interface PlansMsg {
+  plans: PlanView[] | null;
+}
+
+/** WAITING_APPROVAL | APPROVED | DONE (shipped) | DROPPED, or whatever the plan's Status line says. */
 export interface PlanView {
   cwd: string;
   project: string;
@@ -77,6 +98,7 @@ export interface Snapshot {
   sessions: SessionView[];
   agents: AgentView[];
   plans: PlanView[];
+  permissions?: PermissionView[];
 }
 
 export interface StreamEventMsg {

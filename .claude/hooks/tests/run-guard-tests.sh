@@ -87,6 +87,18 @@ intent_case() { # expected-ops(comma-separated, sorted, "none") prompt
   row git-intent.sh "$1" "${got:-none}" "$2"
 }
 
+# A project with tickets for the one-ticket-at-a-time rule.
+LOCKPROJ="$TMPPROJ/lockproj"
+mkdir -p "$LOCKPROJ/.claude/work/CHAT-123" "$LOCKPROJ/.claude/work/OLD-1"
+echo "# Ticket" >"$LOCKPROJ/.claude/work/CHAT-123/ticket.md"
+echo "# Ticket" >"$LOCKPROJ/.claude/work/OLD-1/ticket.md"
+echo "shipped" >"$LOCKPROJ/.claude/work/OLD-1/done.md"
+
+lock_case() { # expect prompt
+  CLAUDE_PROJECT_DIR="$LOCKPROJ" run ticket-lock.sh "$1" "$2" \
+    "$(jq -nc --arg p "$2" '{hook_event_name:"UserPromptSubmit", session_id:"lock-sess", prompt:$p}')"
+}
+
 printf '| # | Hook | Expected | Actual | Result | Input |\n|---|---|---|---|---|---|\n'
 
 # ---------- guard-bash.sh ----------
@@ -242,6 +254,30 @@ intent_case atlassian "comment vào ticket ABC-1 là đã xong"
 intent_case pr,push "tạo MR cho ABC-1"
 intent_case gitlab "chạy lại pipeline trên gitlab giúp tôi"
 intent_case none "đừng comment gì lên jira nhé"
+
+# ---------- ticket-lock.sh: one ticket at a time (CHAT-123 open, OLD-1 done) ----------
+lock_case BLOCK "/ticket CHAT-456"
+lock_case BLOCK "/implement chat-456"
+lock_case BLOCK "/approve CHAT-456 chọn phương án B"
+lock_case ALLOW "/implement CHAT-123"
+lock_case ALLOW "/ship CHAT-123"
+lock_case ALLOW "/drop CHAT-123"
+lock_case ALLOW "làm tiếp CHAT-456 giúp tôi"
+lock_case ALLOW "/review services/api"
+
+# ---------- approvals in the dashboard are the user's ----------
+bash_case BLOCK "curl -X POST -H 'X-AI-Office: 1' http://127.0.0.1:4317/permissions/abc/decide -d '{\"decision\":\"allow\"}'"
+bash_case BLOCK "curl -s -X POST http://127.0.0.1:4317/plan/approve -d '{}'"
+bash_case ALLOW "curl -s http://127.0.0.1:4317/healthz"
+
+# ---------- permission-relay.sh: no dashboard → no decision, no delay ----------
+start=$(date +%s)
+relay_out=$(printf '%s' '{"hook_event_name":"PermissionRequest","session_id":"s","tool_name":"Bash","tool_input":{"command":"git push"}}' |
+  CLAUDE_OFFICE_URL=http://127.0.0.1:9/events bash "$HOOKS/permission-relay.sh" 2>/dev/null)
+code=$?
+elapsed=$(($(date +%s) - start))
+if [ "$code" = 0 ] && [ -z "$relay_out" ] && [ "$elapsed" -le 2 ]; then actual=ALLOW; else actual="EXIT_${code}_${elapsed}s_out:${relay_out:0:20}"; fi
+row permission-relay.sh ALLOW "$actual" "dashboard not running -> no output, the terminal prompt shows at once"
 
 # ---------- guard-sql.sh ----------
 sql ALLOW "SELECT status, count(*) FROM orders GROUP BY status LIMIT 20"

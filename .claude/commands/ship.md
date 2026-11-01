@@ -43,6 +43,7 @@ For each pushed repo and each target branch:
 
 ## 7. Log and report
 - Write `.claude/work/<KEY>/ship-log.md`: time, per repo the commit SHA and title, push result, MR links per target, and whether the comment was posted.
-- Report to the user (≤ 25 lines): a table `Repo | Branch | Commit | MR → dev | MR → stg`; the Jira comment (posted / failed); open review findings; anything skipped and why. End with: "MRs created, nothing merged."
+- When every repo is pushed and has its MRs (created or reused; a target skipped because the branch does not exist still counts), write `.claude/work/<KEY>/done.md` (time, MR links). This closes the ticket: only one ticket is open at a time (`ticket-lock.sh`), and the next one can start now. If something failed, do not write it; the ticket stays open for `/ship <KEY>` again or `/drop <KEY>`.
+- Report to the user (≤ 25 lines): a table `Repo | Branch | Commit | MR → dev | MR → stg`; the Jira comment (posted / failed); open review findings; anything skipped and why; whether the ticket is closed. End with: "MRs created, nothing merged."
 
 If anything fails midway, stop there. Do not undo what already succeeded; report exactly which repos were committed, pushed, and which MRs exist.
