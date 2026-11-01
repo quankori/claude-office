@@ -1,5 +1,6 @@
 <!-- Filled by /ship and posted to the Jira ticket (Markdown; the Atlassian server converts it).
      Short enough to read in a minute. Every claim comes from plan.md, test-report.md, review.md or the MRs.
+     Optional lines: drop the **Notes:** line entirely when there is nothing to note (never write "None").
      Drop this comment block when filling it in. -->
 ## {{KEY}}: ready for review
 
@@ -18,7 +19,7 @@
 
 **Production data impact:** {{None, because ... | Yes: migration / backfill / rows touched, reversible or not}}
 
-**Notes:** {{deploy order, config or feature flags, manual steps, open review findings; "None" if none}}
+**Notes:** {{only when there is something: deploy order, config or feature flags, manual steps, open review findings}}
 
 ### 2. Acceptance criteria and tests
 
@@ -31,5 +32,3 @@
 | Repo | → dev | → stg |
 |---|---|---|
 | {{repo}} | {{MR link}} | {{MR link}} |
-
-_Posted by AI Office. Nothing is merged; the MRs wait for review._

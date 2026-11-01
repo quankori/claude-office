@@ -25,6 +25,7 @@ const PATHS = {
   bell: 'M6 16V11a6 6 0 0112 0v5l2 2H4zM10 20a2 2 0 004 0',
   close: 'M6 6l12 12M18 6L6 18',
   list: 'M4 6h16M4 12h16M4 18h10',
+  stop: 'M7 7h10v10H7z',
 } as const;
 
 export type IconName = keyof typeof PATHS;

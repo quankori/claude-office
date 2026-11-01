@@ -8,7 +8,7 @@ const target = `http://${host}:${apiPort}`;
 
 // The UI calls the API on its own origin; Vite proxies to the Go backend.
 const proxy = Object.fromEntries(
-  ['/state', '/stream', '/history', '/sessions', '/healthz', '/permissions', '/plan'].map((path) => [path, { target }]),
+  ['/state', '/stream', '/history', '/sessions', '/healthz', '/permissions', '/plan', '/tickets', '/runs', '/actions'].map((path) => [path, { target }]),
 );
 
 export default defineConfig({

@@ -13,7 +13,7 @@ import (
 const maxTarget = 160
 
 var (
-	commandRe  = regexp.MustCompile(`(?i)^\s*/(ticket|implement|approve|review)\b\s*([a-z][a-z0-9]+-[0-9]+)?`)
+	commandRe  = regexp.MustCompile(`(?i)^\s*/(ticket|implement|approve|review|ship|drop)\b\s*([a-z][a-z0-9]+-[0-9]+)?`)
 	planPathRe = regexp.MustCompile(`(?:^|/)\.claude/work/([A-Z][A-Z0-9]+-[0-9]+)/(?:plan|approval|done|dropped)\.md$`)
 )
 
@@ -81,11 +81,32 @@ func Normalize(data []byte, now time.Time) (Event, error) {
 		ev.State = StateArriving
 	case "SubagentStop", "Stop":
 		ev.State = StateBreak
+	case "StopFailure":
+		ev.State = StateIdle
+		ev.Target = cut(oneLine(failureText(in)), maxTarget)
 	}
 	return ev, nil
 }
 
-// ParseCommand extracts /ticket|/implement|/approve|/review and the ticket key at the start of a prompt.
+// failureText describes why a turn stopped on an API error (StopFailure): "rate_limit: …".
+func failureText(in hookInput) string {
+	text := fmt.Sprint(firstNonNil(in.Error, "error"))
+	if d, ok := in.ErrorDetails.(string); ok && d != "" {
+		text += ": " + d
+	} else if in.LastAssistantMessage != "" {
+		text += ": " + in.LastAssistantMessage
+	}
+	return text
+}
+
+func firstNonNil(v any, def string) any {
+	if v == nil || v == "" {
+		return def
+	}
+	return v
+}
+
+// ParseCommand extracts /ticket|/implement|/approve|/review|/ship|/drop and the ticket key at the start of a prompt.
 func ParseCommand(prompt string) (command, ticketKey string) {
 	m := commandRe.FindStringSubmatch(prompt)
 	if m == nil {
@@ -127,7 +148,7 @@ func ToolState(tool string) State {
 	return StateWorking
 }
 
-// Target summarizes what a tool is working on: file, pattern, command, SQL, issue...
+// Target summarizes what a tool is working on: file, pattern, command, collection, issue...
 func Target(tool string, in map[string]any, cwd string) string {
 	if in == nil {
 		return ""
@@ -136,7 +157,7 @@ func Target(tool string, in map[string]any, cwd string) string {
 	var t string
 	switch {
 	case strings.HasPrefix(tool, "mcp__db__"):
-		t = firstNonEmpty(s("sql"), s("query"), s("object_name"), s("schema_name"))
+		t = strings.Trim(s("database")+"."+s("collection"), ".")
 	case strings.HasPrefix(tool, "mcp__atlassian__"):
 		t = firstNonEmpty(s("issueIdOrKey"), s("issueKey"), s("jql"), s("cql"), s("query"), s("pageId"), s("url"))
 	}

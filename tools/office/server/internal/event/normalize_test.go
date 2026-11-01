@@ -66,7 +66,7 @@ func TestNormalizeFixtures(t *testing.T) {
 		{name: "mcp__atlassian__*: Jira board", fixture: "pre_atlassian.json",
 			want: expect{AgentKey: lead, Role: "lead", State: event.StateJira, Tool: "mcp__atlassian__getJiraIssue", Target: "ABC-123"}},
 		{name: "mcp__db__*: server rack", fixture: "pre_db.json",
-			want: expect{AgentKey: "sess-1:a2", Role: "db-reader", State: event.StateDB, Tool: "mcp__db__execute_sql", Target: "SELECT status, count(*) FROM orders GROUP BY status LIMIT 20"}},
+			want: expect{AgentKey: "sess-1:a2", Role: "db-reader", State: event.StateDB, Tool: "mcp__db__aggregate", Target: "app.orders"}},
 		{name: "Agent: delegating", fixture: "pre_agent.json",
 			want: expect{AgentKey: lead, Role: "lead", State: event.StateDelegating, Tool: "Agent", Target: "backend-go: Implement BE ABC-123"}},
 		{name: "Other MCP: working", fixture: "pre_other_mcp.json",
@@ -144,6 +144,8 @@ func TestParseCommand(t *testing.T) {
 		{"/approve  XY2-9 go with option B", "approve", "XY2-9"},
 		{"/review", "review", ""},
 		{"/review order-service", "review", ""},
+		{"/ship abc-3", "ship", "ABC-3"},
+		{"/drop ABC-4 parked", "drop", "ABC-4"},
 		{"/ticketing ABC-1", "", ""},
 		{"please run /ticket ABC-1", "", ""},
 		{"", "", ""},
@@ -155,6 +157,21 @@ func TestParseCommand(t *testing.T) {
 				t.Errorf("ParseCommand(%q) = (%q, %q), want (%q, %q)", tc.prompt, cmd, key, tc.cmd, tc.key)
 			}
 		})
+	}
+}
+
+func TestStopFailure(t *testing.T) {
+	body := `{"hook_event_name":"StopFailure","session_id":"s","error":"rate_limit","error_details":"429 Too Many Requests"}`
+	e, err := event.Normalize([]byte(body), time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if e.State != event.StateIdle || e.Target != "rate_limit: 429 Too Many Requests" {
+		t.Errorf("StopFailure = %+v", pick(e))
+	}
+	e, _ = event.Normalize([]byte(`{"hook_event_name":"StopFailure","session_id":"s"}`), time.Now())
+	if e.Target != "error" {
+		t.Errorf("StopFailure without details: target %q", e.Target)
 	}
 }
 

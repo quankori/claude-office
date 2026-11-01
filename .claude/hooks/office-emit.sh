@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Sends Claude Code events to the AI Office dashboard: POST JSON to ${CLAUDE_OFFICE_URL:-http://127.0.0.1:4317/events}.
 # - Drops code content (content/old_string/new_string/edits/new_source) and tool_response.
-# - Cuts command/sql/query/prompt/message to 200 characters; adds ts and project.
+# - Cuts command/sql/query/prompt/message/error_details to 200 characters; adds ts and project.
+# - MongoDB calls (mcp__db__*) keep only database and collection: filters and pipelines can hold data values.
 # - curl runs in the background with a 1s timeout; if the office is not running, nothing happens. Disable with CLAUDE_OFFICE_DISABLED=1.
 # - CLAUDE_OFFICE_DRY_RUN=1: print the payload to stdout instead of sending it.
 # Never blocks: always exits 0.
@@ -25,9 +26,13 @@ payload=$(jq -c --arg ts "$ts" --arg project "$project" '
             if (.key | test("^(command|sql|query|queries|prompt|statement|statements)$"))
             then .value |= cutall else . end))
     else . end
+  | if ((.tool_name // "") | startswith("mcp__db__")) and ((.tool_input | type) == "object") then
+      .tool_input |= with_entries(select(.key == "database" or .key == "collection"))
+    else . end
   | if has("prompt") then .prompt |= cut else . end
   | if has("message") then .message |= cut else . end
   | if has("last_assistant_message") then .last_assistant_message |= cut else . end
+  | if has("error_details") then .error_details |= (if type == "string" then cut else tostring | cut end) else . end
   | . + {ts: $ts, project: $project}
 ' 2>/dev/null) || exit 0
 [ -n "$payload" ] || exit 0

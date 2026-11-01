@@ -184,3 +184,28 @@ func TestReadPlanStatusFileDoneAndDropped(t *testing.T) {
 		t.Fatal("a relative folder must be refused")
 	}
 }
+
+func TestStopFailureAndRemove(t *testing.T) {
+	o := newOffice()
+	o.Apply(ev(0, "SessionStart", "", "", event.StateIdle))
+	o.Apply(ev(1, "SubagentStart", "a1", "qa-automation", event.StateArriving))
+	fail := ev(2, "StopFailure", "", "", event.StateIdle)
+	fail.Target = "overloaded"
+	if ch := o.Apply(fail); ch.Session.Error != "overloaded" {
+		t.Fatalf("StopFailure should set the session error: %+v", ch.Session)
+	}
+	if ch := o.Apply(ev(3, "UserPromptSubmit", "", "", event.StateThinking)); ch.Session.Error != "" {
+		t.Fatalf("a new prompt clears the error: %+v", ch.Session)
+	}
+
+	if p := o.Remove("s1", t0.Add(time.Second)); len(p.SessionIDs) != 0 {
+		t.Fatalf("a session seen after notAfter is kept: %+v", p)
+	}
+	p := o.Remove("s1", time.Time{})
+	if len(p.SessionIDs) != 1 || len(p.AgentKeys) != 2 {
+		t.Fatalf("Remove: %+v", p)
+	}
+	if snap := o.Snapshot(t0, "b", 0); len(snap.Sessions) != 0 || len(snap.Agents) != 0 {
+		t.Fatalf("state after Remove: %+v", snap)
+	}
+}

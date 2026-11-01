@@ -8,13 +8,16 @@ import { roleLabel } from '../office/palette';
 import { useOfficeStore } from '../store/office';
 import type { PermissionView, PlanView } from '../types';
 import { useNow } from '../useHeldValue';
+import { useDesk } from './desk';
 import { activityText } from './format';
 import { Icon } from './icons';
+import { Markdown } from './Markdown';
 
-function PermissionCard({ p }: { p: PermissionView }) {
+export function PermissionCard({ p }: { p: PermissionView }) {
   const t = useT();
   const lang = useLang();
   const clockOffsetMs = useOfficeStore((s) => s.clockOffsetMs);
+  const room = useOfficeStore((s) => p.ticketKey ?? s.sessions[p.sessionId]?.ticketKey ?? p.project);
   const now = useNow(1000);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -35,8 +38,8 @@ function PermissionCard({ p }: { p: PermissionView }) {
     <li className="approval perm">
       <div className="approval-head">
         <Icon name="attention" size={15} />
-        <strong>{p.project}</strong>
-        <span className="mono muted">{t('secondsLeft', { s: left })}</span>
+        <strong>{room}</strong>
+        <span className="mono muted">{p.runId ? t('minutesLeft', { m: Math.ceil(left / 60) }) : t('secondsLeft', { s: left })}</span>
       </div>
       <p className="approval-text">
         {t('wantsTo', { who: roleLabel(p.role, lang), what: activityText({ hook: 'PreToolUse', tool: p.tool, target: p.target }, lang) })}
@@ -49,12 +52,13 @@ function PermissionCard({ p }: { p: PermissionView }) {
           {t('deny')}
         </button>
       </div>
-      <p className="muted tiny">{t('terminalFallback')}</p>
+      <p className="muted tiny">{p.runId ? t('runAsks') : t('terminalFallback')}</p>
       {error && <p className="error tiny">{t('failed', { msg: error })}</p>}
     </li>
   );
 }
 
+/** A plan of another folder than the workspace (other projects can report to the same office). */
 function PlanModal({ plan, onClose, onApprove, busy }: { plan: PlanView; onClose: () => void; onApprove: () => void; busy: boolean }) {
   const t = useT();
   const text = useQuery({
@@ -65,9 +69,7 @@ function PlanModal({ plan, onClose, onApprove, busy }: { plan: PlanView; onClose
     <div className="modal-back" role="dialog" aria-modal="true" onClick={onClose}>
       <div className="modal" onClick={(e) => e.stopPropagation()}>
         <header>
-          <strong>
-            Plan {plan.ticketKey} · {plan.project}
-          </strong>
+          <strong>Plan {plan.ticketKey}</strong>
           <span className={`tag-status st-${text.data?.status || plan.status}`}>{planStatusText(t, text.data?.status || plan.status)}</span>
           <button type="button" className="icon-btn" onClick={onClose} aria-label={t('close')}>
             <Icon name="close" />
@@ -76,7 +78,7 @@ function PlanModal({ plan, onClose, onApprove, busy }: { plan: PlanView; onClose
         <div className="plan-body">
           {text.isPending && <p className="muted">{t('loading')}</p>}
           {text.isError && <p className="error">{t('failed', { msg: String(text.error) })}</p>}
-          {text.data && <pre className="plan-md">{text.data.markdown}</pre>}
+          {text.data && <Markdown text={text.data.markdown} />}
         </div>
         <footer>
           <span className="muted tiny">{t('approveNotes', { key: plan.ticketKey })}</span>
@@ -94,6 +96,8 @@ export function Approvals() {
   const permissions = useOfficeStore((s) => s.permissions);
   const plans = useOfficeStore((s) => s.plans);
   const setPlans = useOfficeStore((s) => s.setPlans);
+  const workspace = useOfficeStore((s) => s.runner.workspace);
+  const openDesk = useDesk((s) => s.open);
   const [viewing, setViewing] = useState<PlanView | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ text: string; error: boolean } | null>(null);
@@ -113,6 +117,11 @@ export function Approvals() {
     }
   };
 
+  const read = (plan: PlanView) => {
+    if (workspace && plan.cwd === workspace) openDesk(plan.ticketKey, 'plan');
+    else setViewing(plan);
+  };
+
   if (permissions.length === 0 && waiting.length === 0 && !notice) return null;
   return (
     <section className="approvals">
@@ -127,12 +136,11 @@ export function Approvals() {
           <li key={`${plan.cwd}|${plan.ticketKey}`} className="approval plan">
             <div className="approval-head">
               <Icon name="jira" size={15} />
-              <strong>{plan.project}</strong>
-              <span className="key">{plan.ticketKey}</span>
+              <strong>{plan.ticketKey}</strong>
             </div>
             <p className="approval-text">{t('planWaits', { key: plan.ticketKey })}</p>
             <div className="approval-actions">
-              <button type="button" className="btn" onClick={() => setViewing(plan)}>
+              <button type="button" className="btn" onClick={() => read(plan)}>
                 {t('readPlan')}
               </button>
               <button type="button" className="btn ok" disabled={busy === plan.ticketKey} onClick={() => void approve(plan)}>

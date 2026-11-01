@@ -55,6 +55,7 @@ const WORDS = {
     SubagentStart: 'Joined the barn',
     SubagentStop: 'Finished',
     Stop: 'Done, waiting for you',
+    StopFailure: 'Stopped on an error',
     failed: 'failed',
     needsYou: 'Needs you',
     read: 'Read',
@@ -74,6 +75,7 @@ const WORDS = {
     SubagentStart: 'Vào chuồng',
     SubagentStop: 'Làm xong',
     Stop: 'Xong, chờ bạn',
+    StopFailure: 'Dừng vì lỗi',
     failed: 'bị lỗi',
     needsYou: 'Cần bạn',
     read: 'Đọc',
@@ -107,6 +109,7 @@ export function activityText(e: { hook: string; tool?: string; target?: string }
   if (kind === 'attention') return target ? `${w.needsYou}: ${target}` : w.needsYou;
   if (kind === 'lifecycle') {
     if (e.hook === 'PostToolUseFailure') return `${e.tool ?? 'Tool'} ${w.failed}${target ? `: ${target}` : ''}`;
+    if (e.hook === 'StopFailure') return `${w.StopFailure}${target ? `: ${target}` : ''}`;
     return (w as Record<string, string>)[e.hook] ?? e.hook;
   }
   if (kind === 'jira' && e.tool) {

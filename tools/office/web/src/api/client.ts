@@ -1,4 +1,4 @@
-import type { HistoryPage, PlanView, SessionSummary, Snapshot } from '../types';
+import type { HistoryPage, PlanView, RepoDiff, RunCommand, RunLogLine, RunView, SessionSummary, Snapshot, TicketList } from '../types';
 
 async function getJSON<T>(url: string, signal?: AbortSignal): Promise<T> {
   const res = await fetch(url, { signal, headers: { Accept: 'application/json' } });
@@ -61,4 +61,38 @@ export function fetchPlan(cwd: string, key: string, signal?: AbortSignal): Promi
 
 export function approvePlan(cwd: string, ticketKey: string): Promise<{ plans: PlanView[] } | null> {
   return act<{ plans: PlanView[] }>('/plan/approve', { cwd, ticketKey });
+}
+
+/** Starts "/<command> <KEY> [notes]" as Claude Code in the workspace. */
+export function startRun(command: RunCommand, ticketKey: string, notes = ''): Promise<RunView | null> {
+  return act<RunView>('/actions/runs', { command, ticketKey, notes });
+}
+
+export function replyRun(id: string, text: string): Promise<RunView | null> {
+  return act<RunView>(`/actions/runs/${encodeURIComponent(id)}/reply`, { text });
+}
+
+export function stopRun(id: string): Promise<null> {
+  return act<null>(`/actions/runs/${encodeURIComponent(id)}/stop`, {});
+}
+
+export function fetchRunLog(id: string, signal?: AbortSignal): Promise<{ run: RunView; lines: RunLogLine[] }> {
+  return getJSON(`/runs/${encodeURIComponent(id)}/log`, signal);
+}
+
+/** Clears barns from the farm; sessions with a run in progress are kept (busy). */
+export function dismissSessions(ids: string[]): Promise<{ removed: string[]; busy: string[] } | null> {
+  return act('/actions/dismiss', { ids });
+}
+
+export function fetchTickets(signal?: AbortSignal): Promise<TicketList> {
+  return getJSON<TicketList>('/tickets', signal);
+}
+
+export function fetchTicketDoc(key: string, name: string, signal?: AbortSignal): Promise<{ markdown: string }> {
+  return getJSON(`/tickets/${encodeURIComponent(key)}/docs/${encodeURIComponent(name)}`, signal);
+}
+
+export function fetchTicketDiff(key: string, signal?: AbortSignal): Promise<{ repos: RepoDiff[] }> {
+  return getJSON(`/tickets/${encodeURIComponent(key)}/diff`, signal);
 }

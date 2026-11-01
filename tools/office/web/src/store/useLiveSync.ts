@@ -70,6 +70,9 @@ export function useLiveSync(): void {
       },
       onPermissions: (msg) => store().setPermissions(msg.permissions ?? []),
       onPlans: (msg) => store().setPlans(msg.plans ?? []),
+      onRun: (msg) => store().upsertRun(msg.run),
+      onRuns: (msg) => store().setRuns(msg.runs ?? []),
+      onRunLog: (msg) => store().appendRunLog(msg.runId, msg.lines ?? []),
     });
 
     return () => {

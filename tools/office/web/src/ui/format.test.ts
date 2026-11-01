@@ -10,7 +10,7 @@ describe('activityKind', () => {
     [{ hook: 'PreToolUse', tool: 'WebFetch' }, 'web'],
     [{ hook: 'PreToolUse', tool: 'mcp__gitlab__get_merge_request' }, 'web'],
     [{ hook: 'PreToolUse', tool: 'mcp__atlassian__jira_get_issue' }, 'jira'],
-    [{ hook: 'PreToolUse', tool: 'mcp__db__execute_sql' }, 'db'],
+    [{ hook: 'PreToolUse', tool: 'mcp__db__aggregate' }, 'db'],
     [{ hook: 'PreToolUse', tool: 'Agent' }, 'delegate'],
     [{ hook: 'PermissionRequest', tool: 'Bash' }, 'attention'],
     [{ hook: 'UserPromptSubmit' }, 'prompt'],

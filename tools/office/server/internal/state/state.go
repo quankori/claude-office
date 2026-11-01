@@ -42,6 +42,7 @@ type Session struct {
 	FirstSeen   time.Time `json:"firstSeen"`
 	LastSeen    time.Time `json:"lastSeen"`
 	Ended       bool      `json:"ended"`
+	Error       string    `json:"error,omitempty"` // why the last turn stopped on an API error (StopFailure)
 }
 
 // Plan is the approval status of .claude/work/<KEY>/plan.md in a project.
@@ -162,9 +163,16 @@ func (o *Office) touchSession(ev event.Event) *Session {
 	}
 	switch ev.Hook {
 	case "SessionStart":
-		s.Ended = false
+		s.Ended, s.Error = false, ""
 	case "SessionEnd":
 		s.Ended = true
+	case "UserPromptSubmit":
+		s.Error = ""
+	case "StopFailure":
+		s.Error = ev.Target
+		if s.Error == "" {
+			s.Error = "error"
+		}
 	}
 	if ev.Command != "" {
 		s.LastCommand = ev.Command
@@ -340,6 +348,28 @@ func (o *Office) Snapshot(now time.Time, bootID string, seq int64) Snapshot {
 		return snap.Agents[i].Key < snap.Agents[j].Key
 	})
 	return snap
+}
+
+// Remove drops a session and its agents (the user cleared its barn). With a non-zero notAfter, a session seen
+// after that time is kept (it came back to life after the user cleared it).
+func (o *Office) Remove(sessionID string, notAfter time.Time) Purged {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	p := Purged{AgentKeys: []string{}, SessionIDs: []string{}}
+	s := o.sessions[sessionID]
+	if s == nil || (!notAfter.IsZero() && s.LastSeen.After(notAfter)) {
+		return p
+	}
+	delete(o.sessions, sessionID)
+	p.SessionIDs = append(p.SessionIDs, sessionID)
+	for key, a := range o.agents {
+		if a.SessionID == sessionID {
+			delete(o.agents, key)
+			p.AgentKeys = append(p.AgentKeys, key)
+		}
+	}
+	sort.Strings(p.AgentKeys)
+	return p
 }
 
 // Purge removes agents silent for longer than PurgeAfter, sessions left without agents, and old plans.

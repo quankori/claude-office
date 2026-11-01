@@ -37,7 +37,7 @@ For each pushed repo and each target branch:
 5. Never call `merge_merge_request`, `approve_merge_request`, or `rebase_merge_request`.
 
 ## 6. Comment on the Jira ticket
-1. Fill `.claude/templates/jira-comment.md` from `plan.md` (chosen option, files, logic before/after, migrations and data changes, deploy order), `test-report.md` (AC → tests → result), `review.md` (open findings), and the MR links from step 5. Write it to `.claude/work/<KEY>/jira-comment.md`.
+1. Fill `.claude/templates/jira-comment.md` from `plan.md` (chosen option, files, logic before/after, migrations and data changes, deploy order), `test-report.md` (AC → tests → result), `review.md` (open findings), and the MR links from step 5. Leave out the **Notes:** line when there is nothing to note, and add no footer line. Write it to `.claude/work/<KEY>/jira-comment.md`.
 2. Post it once with `jira_add_comment` (issue `<KEY>`, the Markdown body). If `ship-log.md` already records a comment for the same MR links and results, do not post again.
 3. The Atlassian server fails or the tool is missing → say so; the text stays in `jira-comment.md` for the user to paste.
 

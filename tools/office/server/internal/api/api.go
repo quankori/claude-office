@@ -17,6 +17,7 @@ import (
 
 	"aioffice/internal/event"
 	"aioffice/internal/hub"
+	"aioffice/internal/runner"
 	"aioffice/internal/state"
 	"aioffice/internal/store"
 )
@@ -39,6 +40,9 @@ type Options struct {
 	StartSeq       int64    // highest stored seq, so seq keeps increasing across restarts
 	AllowedOrigins []string // Origins allowed to POST /events (the hook uses curl and sends no Origin)
 	StaticDir      string   // web/dist directory; empty = do not serve the UI
+	Workspace      string   // the workspace whose tickets (.claude/work/) the dashboard shows and runs start in
+	Runner         *runner.Runner
+	Dismissals     Dismissals
 	PingEvery      time.Duration
 	Now            func() time.Time
 	Log            *slog.Logger
@@ -71,7 +75,11 @@ func New(opt Options) *Server {
 	for _, o := range opt.AllowedOrigins {
 		origins[o] = true
 	}
-	return &Server{opt: opt, origins: origins, seq: opt.StartSeq, perms: map[string]*pendingPermission{}}
+	s := &Server{opt: opt, origins: origins, seq: opt.StartSeq, perms: map[string]*pendingPermission{}}
+	if opt.Runner != nil {
+		opt.Runner.Attach(s)
+	}
+	return s
 }
 
 // Handler returns the http.Handler with every route.
@@ -87,8 +95,18 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /permissions/{id}/decide", s.decidePermission)
 	mux.HandleFunc("GET /plan", s.getPlan)
 	mux.HandleFunc("POST /plan/approve", s.approvePlan)
+	mux.HandleFunc("GET /tickets", s.getTickets)
+	mux.HandleFunc("GET /tickets/{key}/docs/{name}", s.getTicketDoc)
+	mux.HandleFunc("GET /tickets/{key}/diff", s.getTicketDiff)
+	mux.HandleFunc("GET /runs/{id}/log", s.getRunLog)
+	mux.HandleFunc("POST /actions/runs", s.startRun)
+	mux.HandleFunc("POST /actions/runs/{id}/reply", s.replyRun)
+	mux.HandleFunc("POST /actions/runs/{id}/stop", s.stopRun)
+	mux.HandleFunc("POST /actions/dismiss", s.dismissSessions)
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
-		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "bootId": s.opt.BootID, "clients": s.opt.Hub.Count()})
+		writeJSON(w, http.StatusOK, map[string]any{
+			"ok": true, "bootId": s.opt.BootID, "clients": s.opt.Hub.Count(), "runner": s.opt.Runner.Info(),
+		})
 	})
 	if s.opt.StaticDir != "" {
 		mux.Handle("GET /", spa(s.opt.StaticDir))
@@ -148,7 +166,9 @@ func (s *Server) getState(w http.ResponseWriter, _ *http.Request) {
 	s.permMu.Lock()
 	perms := s.permissionList()
 	s.permMu.Unlock()
-	writeJSON(w, http.StatusOK, stateWithPermissions{Snapshot: snap, Permissions: perms})
+	writeJSON(w, http.StatusOK, stateWithPermissions{
+		Snapshot: snap, Permissions: perms, Runs: s.runs(), Runner: s.opt.Runner.Info(),
+	})
 }
 
 // Purge removes stale agents/sessions and tells the clients.

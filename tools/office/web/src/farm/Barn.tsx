@@ -11,8 +11,10 @@ import { planStatusText, useLang, useT } from '../i18n';
 import { roleLabel } from '../office/palette';
 import type { AgentView, PlanView, SessionView } from '../types';
 import { Cow } from './Cow';
+import { BarnFire } from './Fire';
 import { Bake, glow, Inst, mat, P, type InstanceItem, type V3 } from './kit';
 import { overlayRef } from './view';
+import { CattleTruck } from './Truck';
 import { tileToLocal } from './world';
 
 const RED = '#b5432f';
@@ -300,6 +302,9 @@ function Shell({ onFloor }: { onFloor: (e: ThreeEvent<MouseEvent>) => void }) {
 
 export interface BarnProps {
   session: SessionView;
+  title: string; // the ticket key (or "No ticket")
+  fire?: string; // why the barn is on fire; empty = not on fire
+  shipped?: boolean; // the ticket is shipped: the cattle truck waits at the door
   origin: { x: number; z: number };
   agents: AgentView[];
   waiting: PlanView[];
@@ -315,6 +320,9 @@ export interface BarnProps {
 
 export const Barn = memo(function Barn({
   session,
+  title,
+  fire = '',
+  shipped = false,
   origin,
   agents,
   waiting,
@@ -472,18 +480,37 @@ export const Barn = memo(function Barn({
         <Label p={[4.6, 2.9, -5.6]} text={t('awaitingApproval', { keys: waiting.map((w) => w.ticketKey).join(', ') })} tone="warn" />
       )}
 
+      {shipped && <CattleTruck p={[6.5, 0, 13.4]} />}
+      {fire && <BarnFire />}
+
+      {/* Big signs, readable from across the room at any zoom */}
+      {session.id && (shipped || fire) && (
+        <group position={[0, 13, -8.2]}>
+          <Html center portal={overlayRef} zIndexRange={[45, 41]} style={{ pointerEvents: 'none' }}>
+            <div className={`barn-sign ${fire ? 'fire' : 'done'}`}>
+              <span>{fire ? '🔥' : '🚚'}</span>
+              <strong>
+                {fire ? t('signFire') : t('signShipped')} · {title}
+              </strong>
+              {fire && <small>{fire}</small>}
+            </div>
+          </Html>
+        </group>
+      )}
+
       {/* Barn name tag above the gable */}
       {session.id && (
         <group position={[0, 9, -8.2]}>
           <Html center portal={overlayRef} zIndexRange={[40, 20]}>
             <button
               type="button"
-              className={['barn-tag', selected && 'selected', attention && 'attention', session.ended && 'ended'].filter(Boolean).join(' ')}
+              className={['barn-tag', selected && 'selected', attention && 'attention', session.ended && 'ended', fire && 'fire', shipped && 'shipped']
+                .filter(Boolean)
+                .join(' ')}
               onClick={() => onSelectSession(session.id)}
             >
-              <span className={`status-dot ${attention ? 'warn' : session.ended ? 'off' : active > 0 ? 'on' : 'off'}`} />
-              <strong>{session.project}</strong>
-              {session.ticketKey && <span className="tag-key">{session.ticketKey}</span>}
+              <span className={`status-dot ${fire ? 'fire' : attention ? 'warn' : session.ended ? 'off' : active > 0 ? 'on' : 'off'}`} />
+              <strong>{title}</strong>
               {planStatus && <span className={`tag-status st-${planStatus}`}>{planStatusText(t, planStatus)}</span>}
               <span className="tag-count">{active === 1 ? t('cowCount') : t('cowsCount', { n: active })}</span>
             </button>

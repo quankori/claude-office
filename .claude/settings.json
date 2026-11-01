@@ -138,7 +138,7 @@
       },
       {
         "matcher": "mcp__db__.*",
-        "hooks": [{ "type": "command", "command": "bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/guard-sql.sh\"", "timeout": 10 }]
+        "hooks": [{ "type": "command", "command": "bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/guard-db.sh\"", "timeout": 10 }]
       },
       {
         "matcher": "mcp__(gitlab|atlassian)__.*",
@@ -167,6 +167,9 @@
       { "hooks": [{ "type": "command", "command": "bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/office-emit.sh\"", "timeout": 5 }] }
     ],
     "Stop": [
+      { "hooks": [{ "type": "command", "command": "bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/office-emit.sh\"", "timeout": 5 }] }
+    ],
+    "StopFailure": [
       { "hooks": [{ "type": "command", "command": "bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/office-emit.sh\"", "timeout": 5 }] }
     ]
   }
