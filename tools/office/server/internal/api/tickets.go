@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"aioffice/internal/state"
+	"aioffice/internal/usage"
 )
 
 // Tickets of the workspace (.claude/work/<KEY>/), read-only: their documents and the code they changed, so the
@@ -48,6 +49,9 @@ type TicketInfo struct {
 	Open      bool      `json:"open"`             // has ticket.md or plan.md, and neither done.md nor dropped.md
 	Docs      []string  `json:"docs"`
 	UpdatedAt time.Time `json:"updatedAt"`
+	Tokens    int64     `json:"tokens"` // every token Claude Code spent on it (see internal/usage)
+
+	closedAt time.Time // when done.md / dropped.md was written
 }
 
 func (s *Server) ticketDir(w http.ResponseWriter, key string) (string, bool) {
@@ -73,6 +77,13 @@ func (s *Server) getTickets(w http.ResponseWriter, _ *http.Request) {
 				continue
 			}
 			out = append(out, s.ticketInfo(e.Name()))
+		}
+	}
+	if spent, err := s.ticketUsage(out); err == nil {
+		for i := range out {
+			if u := spent[out[i].Key]; u != nil {
+				out[i].Tokens = u.Total
+			}
 		}
 	}
 	sort.Slice(out, func(i, j int) bool {
@@ -101,6 +112,9 @@ func (s *Server) ticketInfo(key string) TicketInfo {
 		}
 		has[name] = true
 		t.Docs = append(t.Docs, name)
+		if name == "done" || name == "dropped" {
+			t.closedAt = info.ModTime()
+		}
 		if info.ModTime().After(t.UpdatedAt) {
 			t.UpdatedAt = info.ModTime().UTC()
 		}
@@ -108,6 +122,40 @@ func (s *Server) ticketInfo(key string) TicketInfo {
 	t.Status, _ = state.ReadPlanStatusFile(s.opt.Workspace, key)
 	t.Open = (has["ticket"] || has["plan"]) && !has["done"] && !has["dropped"]
 	return t
+}
+
+func (s *Server) ticketUsage(tickets []TicketInfo) (map[string]*usage.Ticket, error) {
+	closed := map[string]time.Time{}
+	for _, t := range tickets {
+		if !t.closedAt.IsZero() {
+			closed[t.Key] = t.closedAt
+		}
+	}
+	return s.opt.Usage.Tickets(closed)
+}
+
+// getTicketUsage returns the tokens a ticket used, per agent and model, and what its dashboard runs reported.
+func (s *Server) getTicketUsage(w http.ResponseWriter, r *http.Request) {
+	key := r.PathValue("key")
+	if _, ok := s.ticketDir(w, key); !ok {
+		return
+	}
+	spent, err := s.ticketUsage([]TicketInfo{s.ticketInfo(key)})
+	if err != nil {
+		http.Error(w, "cannot read the transcripts", http.StatusInternalServerError)
+		return
+	}
+	t := spent[key]
+	if t == nil {
+		t = &usage.Ticket{Key: key, Parts: []usage.Part{}}
+	}
+	var cost float64
+	for _, run := range s.runs() {
+		if run.TicketKey == key {
+			cost += run.CostUSD
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"usage": t, "runCostUsd": cost})
 }
 
 // getTicketDoc returns one Markdown file of a ticket folder (plan, review, test-report, ...).

@@ -266,7 +266,7 @@ footer { grid-column: 1 / -1; border-top: 1px solid var(--line); padding-top: 16
     <li><strong>7</strong> lệnh slash</li>
     <li><strong>1</strong> cổng duyệt do bạn nắm</li>
     <li><strong>3</strong> lớp bảo vệ database độc lập</li>
-    <li><strong>196</strong> test cho hook</li>
+    <li><strong>226</strong> test cho hook</li>
     <li>không bao giờ merge, không đụng vào dev/stg/sbx/prd</li>
     <li>multi-repo hoặc monorepo</li>
     <li>nông trại 3D low-poly realtime, bò làm việc thay bạn</li>
@@ -337,7 +337,7 @@ cp env.example .env</pre></div>
     </div></li>
     <li><div>
       <p>Kiểm tra máy, nhất là khi chuyển sang máy mới hay MacBook. Bộ test hook là phần quan trọng nhất, vì nó cho biết các guard có chạy đúng với bash và công cụ của máy đó không.</p>
-      <div class="code"><pre>bash .claude/hooks/tests/run-guard-tests.sh | tail -1   <span class="c"># phải ra: Total: 196 PASS, 0 FAIL</span>
+      <div class="code"><pre>bash .claude/hooks/tests/run-guard-tests.sh | tail -1   <span class="c"># phải ra: Total: 226 PASS, 0 FAIL</span>
 make -C tools/office test                               <span class="c"># Go test + Vitest + build</span></pre></div>
     </div></li>
   </ol>
@@ -687,12 +687,18 @@ make -C tools/office test                               <span class="c"># Go tes
   </table></div>
   <p>Ngoài bước ship, khi xong việc Claude kết thúc bằng danh sách file đã đổi theo từng repo, một commit message gợi ý, và câu hỏi bạn có muốn commit không.</p>
 
+  <h3>Ít bị hỏi hơn</h3>
+  <ul>
+    <li><strong>Lệnh chỉ đọc chạy luôn, không hỏi:</strong> khi không có luật nào khác áp dụng, <code>guard-bash.sh</code> tự cho phép lệnh chỉ đọc bên trong workspace: <code>cat</code>, <code>ls</code>, <code>head</code>/<code>tail</code>, <code>grep</code> (không đệ quy), <code>rg</code>, <code>find</code> (không <code>-exec</code>/<code>-delete</code>), <code>wc</code>, <code>sort</code>, <code>diff</code>, <code>jq</code>, <code>echo</code>, git chỉ đọc, vòng <code>for … do … done</code> gồm các lệnh đó, <code>cd</code>, và <code>mkdir</code> trong workspace. Ví dụ <code>cd .claude/work/KAN-4 &amp;&amp; for f in plan.md review.md; do cat $f; done</code> không còn hỏi.</li>
+    <li>Vẫn hỏi như cũ khi lệnh đọc ngoài workspace (<code>~</code>, <code>..</code>, <code>/etc</code>…), dùng glob trên file ẩn (<code>.env*</code>), ghi ra file (<code>&gt;</code>), có <code>$(…)</code> hoặc chạy nền. Đọc <code>.env</code> và khoá thì vẫn bị chặn hẳn. Muốn tắt tính năng này: <code>GUARD_AUTO_ALLOW_READONLY=0</code>.</li>
+    <li><strong>Lần chạy từ dashboard</strong> dùng chế độ <code>acceptEdits</code>: sửa và tạo file trong workspace không hỏi từng file (đổi bằng <code>OFFICE_RUN_PERMISSION_MODE=default</code>). Riêng các file guard rail (<code>CLAUDE.md</code>, <code>.claude/settings*.json</code>, hook, agent, command, <code>.mcp.json</code>) thì hook <code>guard-edit.sh</code> luôn bắt hỏi bạn. Commit, push, MR vẫn theo luật git-intent như cũ.</li>
+  </ul>
   <h3>Những gì hook bắt được mà rule tĩnh bỏ sót</h3>
   <div class="grid-2">
     <div class="card"><h4>guard-bash.sh</h4><p>Tách lệnh theo đúng cách shell hiểu (có tính dấu nháy), và nhìn xuyên qua các wrapper <code>sudo</code>/<code>env</code>/<code>timeout</code>/<code>xargs</code>, đường dẫn tuyệt đối, <code>bash -c '…'</code>, <code>ssh host '…'</code> và heredoc được đưa cho shell. Heredoc chỉ chứa dữ liệu như <code>python3 - &lt;&lt;EOF</code> hay commit message qua <code>-F -</code> không bị coi là lệnh. Hook chặn DB CLI (kể cả qua <code>docker exec</code>, <code>ssh</code>, <code>kubectl</code>), force push (cả <code>+refspec</code>), <code>git clean -f</code>, <code>rm</code> đệ quy trên <code>/</code>, <code>~</code>, <code>*</code> hoặc thư mục cấp một, lệnh ghi lên cluster và hạ tầng, migration nhắm vào prod hay staging, đọc file bí mật, và in biến môi trường. Lệnh nhắc tới biến chứa token (<code>$…_TOKEN</code>, <code>$…_PASSWORD</code>…) cũng bị chặn. Thiếu <code>jq</code> thì nó chặn tất cả.</p></div>
     <div class="card"><h4>guard-db.sh</h4><p>Chỉ cho db-reader gọi, và chỉ các tool đọc: <code>find</code>, <code>aggregate</code>, <code>count</code>, <code>explain</code> và các tool xem metadata (collection, schema, index, dung lượng). Chặn mọi tool ghi, <code>connect</code>, <code>export</code>, <code>aggregate-db</code>, <code>mongodb-logs</code>. Chặn stage ghi <code>$out</code>, <code>$merge</code> và JavaScript chạy phía server (<code>$where</code>, <code>$function</code>, <code>$accumulator</code>) ở bất kỳ đâu trong tham số, kể cả pipeline bị gửi dưới dạng chuỗi. Có nghi ngờ là chặn.</p></div>
     <div class="card"><h4>readonly-bash.sh</h4><p>Chỉ áp cho compat-reviewer: chỉ được <code>cd</code>, git chỉ đọc, <code>go build ./...</code>/<code>vet</code>/<code>test</code>/<code>list</code> và các lệnh lọc text sau pipe. Không redirect, không <code>$(…)</code>, không chạy nền, không <code>go test -exec</code>.</p></div>
-    <div class="card"><h4>Đã có test</h4><p><code>make hooks-test</code> chạy 196 case: 70 lệnh shell, 38 tình huống git ghi (kể cả nhánh dùng chung), 19 lời gọi MCP tới GitLab/Jira, 18 câu prompt cho git-intent, 8 câu cho luật một ticket, 26 lời gọi MongoDB, 12 lệnh của reviewer, và 5 case cho event feed, formatter và hook duyệt quyền. Chạy lại mỗi khi bạn sửa hook.</p></div>
+    <div class="card"><h4>Đã có test</h4><p><code>make hooks-test</code> chạy 226 case: 70 lệnh shell, 22 lệnh chỉ đọc (chạy không cần hỏi hay vẫn hỏi), 8 file guard rail cho <code>guard-edit.sh</code>, 38 tình huống git ghi (kể cả nhánh dùng chung), 19 lời gọi MCP tới GitLab/Jira, 18 câu prompt cho git-intent, 8 câu cho luật một ticket, 26 lời gọi MongoDB, 12 lệnh của reviewer, và 5 case cho event feed, formatter và hook duyệt quyền. Chạy lại mỗi khi bạn sửa hook.</p></div>
   </div>
 </section>
 
@@ -720,7 +726,7 @@ make -C tools/office test                               <span class="c"># Go tes
   <ul>
     <li><strong>Ô nhập ticket</strong> (thanh trên cùng): gõ mã, ví dụ <code>ABC-123</code>, bấm <strong>Lập plan</strong>: dashboard chạy <code>/ticket ABC-123</code>. Khi ticket đang mở, thanh này hiện trạng thái và bước tiếp theo: <strong>Duyệt</strong>, <strong>Duyệt &amp; implement</strong>, <strong>Implement &amp; ship</strong>, <strong>Ship</strong>, <strong>Lập lại plan</strong>, <strong>Bỏ ticket</strong>. Các bước commit, push, mở MR đều hỏi lại "Chạy nhé?" trước. Nút <strong>Ticket</strong> liệt kê mọi ticket đã làm.</li>
     <li><strong>Cách chạy:</strong> mỗi nút (trừ Duyệt) chạy Claude Code ở chế độ headless trong workspace với đúng slash command đó, như bạn tự gõ: <code>ticket-lock.sh</code> vẫn giữ mỗi lần một ticket, <code>git-intent.sh</code> chỉ cho commit/push/MR với <code>/implement</code> và <code>/ship</code>, mọi guard vẫn chạy. Hộp hỏi quyền của lần chạy hiện ở "Chờ bạn duyệt" và chờ tới 30 phút (không có terminal để hỏi lại); không trả lời thì coi như từ chối. Mỗi lúc chỉ một lần chạy; nút <strong>Dừng</strong> tắt nó.</li>
-    <li><strong>Trang ticket</strong> (bấm mã ticket, một thông báo, hoặc một ticket trong danh sách): tab Ticket, Plan, <strong>Code thay đổi</strong> (từng repo trong <code>state.md</code>: danh sách file với số dòng +/−, bấm vào file xem diff kiểu git có số dòng cũ/mới, gồm cả file chưa commit và file mới khi đang ở nhánh của ticket), Test, Review, Kết quả (tóm tắt, nhật ký ship, comment Jira) và <strong>Nhật ký Claude</strong>: Claude nói gì, dùng tool nào, câu trả lời cuối, hộp hỏi quyền, và ô <strong>Trả lời Claude</strong> khi nó hỏi bạn (lần trả lời chạy tiếp đúng phiên đó).</li>
+    <li><strong>Trang ticket</strong> (bấm mã ticket, một thông báo, hoặc một ticket trong danh sách): tab Ticket, Plan, <strong>Code thay đổi</strong> (từng repo trong <code>state.md</code>: danh sách file với số dòng +/−, bấm vào file xem diff kiểu git có số dòng cũ/mới, gồm cả file chưa commit và file mới khi đang ở nhánh của ticket), Test, Review, Kết quả (tóm tắt, nhật ký ship, comment Jira), <strong>Token</strong> (ticket tốn bao nhiêu token: input mới, output, ghi cache, đọc cache, số lần gọi model, chia theo từng agent và model; tổng cũng hiện trên thanh ticket và danh sách ticket) và <strong>Nhật ký Claude</strong>: Claude nói gì, dùng tool nào, câu trả lời cuối, hộp hỏi quyền, và ô <strong>Trả lời Claude</strong> khi nó hỏi bạn (lần trả lời chạy tiếp đúng phiên đó).</li>
     <li><strong>Chuồng theo ticket:</strong> tên chuồng là mã ticket (không còn tên thư mục). Nút × trên mỗi chuồng để dọn chuồng đó (chuồng đang chạy thì là nút Dừng); <strong>Dọn N chuồng xong</strong> xoá các chuồng đã kết thúc, đã im lâu, hoặc ticket đã ship / đã bỏ. Restart backend thì chuồng đã dọn vẫn không quay lại.</li>
     <li><strong>Nhìn từ xa cũng biết:</strong> ticket ship xong thì <strong>xe chở bò đậu trước cửa chuồng</strong>, bảng xanh "ĐÃ SHIP" to trên chuồng, viền sân khấu sáng xanh, có tiếng kèn. Lần chạy bị lỗi hoặc Claude dừng vì lỗi API (hook <code>StopFailure</code>) thì <strong>cháy chuồng</strong>: lửa, khói, bảng đỏ "CHÁY CHUỒNG" kèm lý do, viền đỏ nhấp nháy, còi báo. Plan xong thì có thông báo vàng. Tiêu đề tab trình duyệt cũng đổi theo, và camera tự bay tới chuồng đó. Lửa tắt khi ticket ship xong hoặc khi bạn chạy lại ticket đó. Âm thanh và thông báo trình duyệt bật khi bấm nút <strong>Thông báo</strong> hoặc lần đầu bấm chạy một ticket.</li>
   </ul>
@@ -730,6 +736,7 @@ make -C tools/office test                               <span class="c"># Go tes
       <tr><td><code>OFFICE_WORKSPACE</code></td><td>thư mục chứa <code>.claude/commands/ticket.md</code></td><td>nơi các lần chạy bắt đầu và nơi đọc ticket</td></tr>
       <tr><td><code>OFFICE_CLAUDE_BIN</code></td><td>tự tìm</td><td>file chạy Claude Code; không đặt thì tìm <code>~/.local/bin/claude</code>, <code>claude</code> trên PATH (bỏ qua bản Windows dưới <code>/mnt/</code>), rồi bản kèm extension VS Code</td></tr>
       <tr><td><code>OFFICE_RUNS</code></td><td><code>1</code></td><td><code>0</code> để tắt việc chạy Claude Code từ dashboard</td></tr>
+      <tr><td><code>OFFICE_RUN_PERMISSION_MODE</code></td><td><code>acceptEdits</code></td><td>sửa file trong workspace không hỏi (guard rail vẫn hỏi); <code>default</code> để hỏi mọi lần sửa</td></tr>
     </tbody>
   </table></div>
   <div class="code"><pre>make office                      <span class="c"># backend :4317 + giao diện http://127.0.0.1:5173</span>

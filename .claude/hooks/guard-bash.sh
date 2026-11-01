@@ -3,7 +3,8 @@
 # compound commands (; && || |), sudo/env/timeout/xargs..., leading VAR=..., absolute paths,
 # commands hidden in bash -c '...' / eval "..." / heredocs fed to a shell, and every git write
 # the user did not ask for in the current message (see git-intent.sh).
-# exit 2 + stderr = block and explain to Claude; exit 0 = let the permission rules decide.
+# exit 2 + stderr = block and explain to Claude; exit 0 = let the permission rules decide, except that a read-only
+# command inside the workspace (see readonly_command) is allowed without a prompt (GUARD_AUTO_ALLOW_READONLY=0: off).
 # Written for bash 3.2+ (macOS) and Linux.
 set -u
 
@@ -562,6 +563,130 @@ check_segment() {
   return 0
 }
 
+# ---------------------------------------------------------------- read-only commands: no prompt
+
+# A read-only command inside the workspace (cat, ls, grep, find, git log...) is allowed without a permission prompt,
+# so the user is not called back for every look at a file. Anything that could write, run other programs, read
+# outside the workspace or read hidden files (.env*) goes through the permission rules as before.
+WS=${CLAUDE_PROJECT_DIR:-}
+
+inside_ws() { case "$1" in "$WS" | "$WS"/*) return 0 ;; esac; return 1; }
+
+path_ok() { # one argument
+  local t=${1#*=} part
+  case "$t" in
+    '~' | '~/'* | *'$HOME'* | *'${HOME}'* | *'${!'*) return 1 ;;
+    .. | ../* | */../* | */..) return 1 ;;
+    /dev/null | /tmp/*) return 0 ;;
+    /*) inside_ws "$t" || return 1 ;;
+  esac
+  # A glob that can match hidden files (.env*, .*) could read secrets.
+  set -f
+  for part in $(printf '%s' "$t" | tr '/' ' '); do
+    case "$part" in
+      . | ..) ;;
+      .*[*?[]* | .[*?[]*) set +f; return 1 ;;
+    esac
+  done
+  set +f
+  return 0
+}
+
+readonly_git() {
+  local sub a
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      -C) path_ok "${2:-}" || return 1; shift 2 ;;
+      --no-pager | -P) shift ;;
+      -*) return 1 ;; # -c, --git-dir, --exec-path...: config that could run programs
+      *) break ;;
+    esac
+  done
+  [ $# -gt 0 ] || return 1
+  sub=$1
+  shift
+  [ "$sub" = help ] && return 1
+  for a in "$@"; do
+    case "$a" in --output | --output=* | --ext-diff | --textconv | -O* | --open-files-in-pager*) return 1 ;; esac
+  done
+  git_readonly "$sub" "$@"
+}
+
+readonly_segment() { # one command, quotes removed
+  local c a files=0
+  set -f
+  # shellcheck disable=SC2086 # word splitting is intended
+  set -- $1
+  set +f
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      [A-Za-z_]*=*) path_ok "$1" || return 1; shift ;;
+      '!' | '{' | '}' | then | do | done | else | elif | fi | if | while | until) shift ;;
+      *) break ;;
+    esac
+  done
+  [ $# -eq 0 ] && return 0
+  c=$1
+  shift
+  for a in "$@"; do path_ok "$a" || return 1; done
+  case "$c" in
+    */*) return 1 ;;
+    for | cd | pwd | ls | cat | head | tail | wc | cut | tr | nl | column | comm | cmp | diff | file | stat | du | df | \
+      tree | basename | dirname | realpath | readlink | echo | printf | true | false | test | '[' | '[[' | ']]' | \
+      which | type | whoami | id | uname | sleep | read) ;;
+    grep | egrep | fgrep)
+      for a in "$@"; do
+        case "$a" in
+          --recursive | --dereference-recursive) return 1 ;;
+          --*) ;;
+          -*[rR]*) return 1 ;; # recursive grep would read .env files too
+        esac
+      done ;;
+    rg)
+      for a in "$@"; do
+        case "$a" in
+          --pre | --pre=* | --hidden | --no-ignore* | --follow | --search-zip) return 1 ;;
+          --*) ;;
+          -*[uzL]*) return 1 ;;
+        esac
+      done ;;
+    sort)
+      for a in "$@"; do case "$a" in -o* | --output* | --compress-program*) return 1 ;; esac; done ;;
+    uniq)
+      for a in "$@"; do case "$a" in -*) ;; *) files=$((files + 1)) ;; esac; done
+      [ "$files" -le 1 ] || return 1 ;; # a second file name is where uniq writes
+    find)
+      for a in "$@"; do
+        case "$a" in -exec | -execdir | -ok | -okdir | -delete | -fprint | -fprint0 | -fprintf | -fls) return 1 ;; esac
+      done ;;
+    date)
+      for a in "$@"; do case "$a" in -s | --set | --set=*) return 1 ;; esac; done ;;
+    mkdir) ;; # only creates folders, and path_ok keeps them inside the workspace (/ticket makes documents/<KEY>)
+    jq)
+      for a in "$@"; do case "$a" in *env* | *ENV*) return 1 ;; esac; done ;; # jq's env prints variables
+    command) [ "${1:-}" = -v ] || [ "${1:-}" = -V ] || return 1 ;;
+    git) readonly_git "$@" || return 1 ;;
+    go) case "${1:-}" in version | list | doc) ;; *) return 1 ;; esac ;;
+    *) return 1 ;;
+  esac
+  return 0
+}
+
+readonly_command() {
+  local rest seg
+  [ "${GUARD_AUTO_ALLOW_READONLY:-1}" = 1 ] && [ -n "$WS" ] && inside_ws "$CWD" || return 1
+  # Output thrown away or merged is fine; any other redirect, substitution or background job asks as usual.
+  rest=$(printf '%s' "$CMD" | sed -e 's#[0-9&]*>[[:space:]]*/dev/null##g' -e 's#[0-9]*>&[0-9]##g')
+  case "$rest" in *'`'* | *'$('* | *'>'* | *'<'*) return 1 ;; esac
+  case "$(printf '%s' "$rest" | sed -e 's/&&//g')" in *'&'*) return 1 ;; esac
+  printf '%s' "$CMD_CODE" | grep -Eq "$EXEC_RE" && return 1
+  while IFS= read -r seg; do
+    readonly_segment "$seg" || return 1
+  done <<EOF
+$(printf '%s\n' "$rest" | awk "$SPLIT_AWK")
+EOF
+}
+
 run_checks() {
   local seg
   SEG_DIR=$CWD
@@ -582,4 +707,7 @@ if printf '%s' "$CMD_CODE" | grep -Eq "$EXEC_RE"; then
   run_checks "$(printf '%s\n' "$CMD_CODE" | tr "$SEPS\"'" '[\n*]')"
 fi
 
+if readonly_command; then
+  printf '%s\n' '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"allow","permissionDecisionReason":"guard-bash: read-only command inside the workspace"}}'
+fi
 exit 0

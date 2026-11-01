@@ -20,6 +20,7 @@ import (
 	"aioffice/internal/runner"
 	"aioffice/internal/state"
 	"aioffice/internal/store"
+	"aioffice/internal/usage"
 )
 
 const maxBody = 64 << 10
@@ -43,6 +44,7 @@ type Options struct {
 	Workspace      string   // the workspace whose tickets (.claude/work/) the dashboard shows and runs start in
 	Runner         *runner.Runner
 	Dismissals     Dismissals
+	Usage          *usage.Counter // tokens per ticket from the transcripts; nil = none
 	PingEvery      time.Duration
 	Now            func() time.Time
 	Log            *slog.Logger
@@ -98,6 +100,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /tickets", s.getTickets)
 	mux.HandleFunc("GET /tickets/{key}/docs/{name}", s.getTicketDoc)
 	mux.HandleFunc("GET /tickets/{key}/diff", s.getTicketDiff)
+	mux.HandleFunc("GET /tickets/{key}/usage", s.getTicketUsage)
 	mux.HandleFunc("GET /runs/{id}/log", s.getRunLog)
 	mux.HandleFunc("POST /actions/runs", s.startRun)
 	mux.HandleFunc("POST /actions/runs/{id}/reply", s.replyRun)

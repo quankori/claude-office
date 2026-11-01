@@ -259,6 +259,19 @@ func TestStartValidates(t *testing.T) {
 	}
 }
 
+func TestArgsKeepTheGuards(t *testing.T) {
+	for mode, want := range map[string]string{"": "default", "acceptEdits": "acceptEdits", "bypassPermissions": "default"} {
+		args := strings.Join(New(Config{PermissionMode: mode}).args("sid", false), " ")
+		if !strings.Contains(args, "--permission-mode "+want) || !strings.Contains(args, "--permission-prompt-tool stdio") ||
+			!strings.HasSuffix(args, "--session-id sid") {
+			t.Errorf("mode %q: %s", mode, args)
+		}
+	}
+	if args := strings.Join(New(Config{}).args("sid", true), " "); !strings.HasSuffix(args, "--resume sid") {
+		t.Errorf("resume: %s", args)
+	}
+}
+
 func TestReadLineCutsLongLines(t *testing.T) {
 	br := bufio.NewReaderSize(strings.NewReader(strings.Repeat("x", 100)+"\nok\n"), 16)
 	long, err := readLine(br, 10)

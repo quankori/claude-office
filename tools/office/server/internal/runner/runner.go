@@ -109,16 +109,20 @@ type Config struct {
 	Bin       string // the claude executable
 	Workspace string // folder the runs start in (it holds .claude/commands)
 	Problem   string // why runs are disabled, when Bin or Workspace could not be found
-	Now       func() time.Time
-	Log       *slog.Logger
+	// PermissionMode for Claude Code: "acceptEdits" (file edits in the workspace do not ask; guard-edit.sh still
+	// asks for the guard rails) or "default" (every edit asks). Empty = "default".
+	PermissionMode string
+	Now            func() time.Time
+	Log            *slog.Logger
 }
 
 // Info describes the runner for the dashboard.
 type Info struct {
-	Enabled   bool   `json:"enabled"`
-	Bin       string `json:"bin,omitempty"`
-	Workspace string `json:"workspace,omitempty"`
-	Problem   string `json:"problem,omitempty"`
+	Enabled        bool   `json:"enabled"`
+	PermissionMode string `json:"permissionMode,omitempty"`
+	Bin            string `json:"bin,omitempty"`
+	Workspace      string `json:"workspace,omitempty"`
+	Problem        string `json:"problem,omitempty"`
 }
 
 type runState struct {
@@ -159,7 +163,10 @@ func (r *Runner) Info() Info {
 	if r == nil {
 		return Info{Problem: ErrDisabled.Error()}
 	}
-	return Info{Enabled: r.cfg.Problem == "" && r.cfg.Bin != "", Bin: r.cfg.Bin, Workspace: r.cfg.Workspace, Problem: r.cfg.Problem}
+	return Info{
+		Enabled: r.cfg.Problem == "" && r.cfg.Bin != "", PermissionMode: r.permissionMode(),
+		Bin: r.cfg.Bin, Workspace: r.cfg.Workspace, Problem: r.cfg.Problem,
+	}
 }
 
 // Workspace is the folder runs start in.
@@ -334,20 +341,32 @@ func (r *Runner) trimLocked() {
 	}
 }
 
-func (r *Runner) beginTurnLocked(rs *runState, prompt string, resume bool) (Run, error) {
+// args are the Claude Code flags of one turn.
+func (r *Runner) args(sessionID string, resume bool) []string {
 	args := []string{
 		"-p", "--output-format", "stream-json", "--verbose", "--input-format", "stream-json",
 		"--permission-prompt-tool", "stdio",
+		"--permission-mode", r.permissionMode(),
 		"--append-system-prompt", headlessNote,
 		"--disallowedTools", "AskUserQuestion",
 	}
 	if resume {
-		args = append(args, "--resume", rs.run.SessionID)
-	} else {
-		args = append(args, "--session-id", rs.run.SessionID)
+		return append(args, "--resume", sessionID)
 	}
+	return append(args, "--session-id", sessionID)
+}
+
+// permissionMode allows only the two modes that keep every guard: never one that skips permission checks.
+func (r *Runner) permissionMode() string {
+	if r.cfg.PermissionMode == "acceptEdits" {
+		return "acceptEdits"
+	}
+	return "default"
+}
+
+func (r *Runner) beginTurnLocked(rs *runState, prompt string, resume bool) (Run, error) {
 	ctx, cancel := context.WithCancel(context.Background())
-	cmd := exec.CommandContext(ctx, r.cfg.Bin, args...)
+	cmd := exec.CommandContext(ctx, r.cfg.Bin, r.args(rs.run.SessionID, resume)...)
 	cmd.Dir = r.cfg.Workspace
 	cmd.Env = childEnv(rs.run.ID)
 	setProcessGroup(cmd)

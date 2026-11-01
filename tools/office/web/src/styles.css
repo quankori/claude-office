@@ -1531,7 +1531,7 @@ code {
   top: calc(100% + 8px);
   left: 0;
   z-index: 56;
-  width: 340px;
+  width: 440px;
   max-height: 60vh;
   margin: 0;
   padding: 6px;
@@ -2523,4 +2523,83 @@ code {
 
 .session-head strong {
   flex-shrink: 0;
+}
+
+/* ---------- tokens ---------- */
+
+.token-chip {
+  padding: 2px 9px;
+  border: 1px solid rgba(167, 139, 250, 0.5);
+  border-radius: 999px;
+  background: rgba(167, 139, 250, 0.14);
+  color: #d9ccff;
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+button.token-chip:hover {
+  filter: brightness(1.2);
+}
+
+.token-chip.small {
+  padding: 1px 7px;
+  font-size: 11px;
+}
+
+.usage {
+  padding-bottom: 12px;
+}
+
+.usage-cards {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 10px;
+  margin: 10px 0 14px;
+}
+
+.usage-card {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--panel-2);
+}
+
+.usage-card b {
+  color: var(--text);
+  font-size: 22px;
+}
+
+.usage-card:first-child b {
+  color: #d9ccff;
+}
+
+.usage-card span {
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.share-bar {
+  display: inline-block;
+  width: 90px;
+  height: 7px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--panel-3);
+  vertical-align: middle;
+}
+
+.share-bar span {
+  display: block;
+  height: 100%;
+  background: var(--violet);
+}
+
+.ticket-pop .tag-status,
+.ticket-pop .mono {
+  white-space: nowrap;
 }

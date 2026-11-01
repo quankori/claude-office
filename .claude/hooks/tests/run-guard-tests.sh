@@ -275,6 +275,57 @@ bash_case BLOCK "curl -s -X POST http://127.0.0.1:4317/actions/dismiss -d '{\"id
 bash_case ALLOW "curl -s http://127.0.0.1:4317/tickets"
 bash_case ALLOW "curl -s http://127.0.0.1:4317/healthz"
 
+# ---------- read-only commands inside the workspace run without a prompt ----------
+auto_case() { # expect(AUTO|ASK|BLOCK) command
+  local out code actual
+  out=$(jq -nc --arg c "$2" --arg d "$TMPPROJ" '{hook_event_name:"PreToolUse", tool_name:"Bash", cwd:$d, tool_input:{command:$c}}' |
+    CLAUDE_PROJECT_DIR="$TMPPROJ" bash "$HOOKS/guard-bash.sh" 2>/dev/null)
+  code=$?
+  if [ "$code" = 2 ]; then actual=BLOCK
+  elif [ "$code" = 0 ] && printf '%s' "$out" | grep -q '"permissionDecision":"allow"'; then actual=AUTO
+  elif [ "$code" = 0 ] && [ -z "$out" ]; then actual=ASK
+  else actual="EXIT_$code"; fi
+  row guard-bash.sh "$1" "$actual" "[auto-allow] $2"
+}
+auto_case AUTO "cd $TMPPROJ/.claude/work && ls; for f in plan.md summary.md; do echo \"==== \$f\"; cat \$f; done"
+auto_case AUTO "cat .claude/context/repos.md; ls .claude/templates/; cd on-feat && git status --short | head -20; git log --oneline -5 2>/dev/null"
+auto_case AUTO "grep -n 'a|b' README.md | wc -l"
+auto_case AUTO "find . -name '*.go' -not -path './node_modules/*' | sort | head"
+auto_case AUTO "git -C on-feat diff --stat main..HEAD"
+auto_case ASK "cat ~/.ssh/config"
+auto_case ASK "cat /etc/hosts"
+auto_case ASK "cat ../other/notes.md"
+auto_case ASK "cat .env*"
+auto_case ASK "grep -r token ."
+auto_case ASK "ls > files.txt"
+auto_case ASK "cat \$(git ls-files)"
+auto_case ASK "find . -name '*.tmp' -delete"
+auto_case ASK "sort -o out.txt in.txt"
+auto_case ASK "rg --hidden token"
+auto_case ASK "git -c core.fsmonitor=evil status"
+auto_case ASK "npm test"
+auto_case AUTO "ls -la .claude/work/ 2>/dev/null; mkdir -p documents/ABC-1 && ls -la documents/ABC-1"
+auto_case ASK "mkdir -p /opt/x"
+auto_case ASK "grep -rn token ."
+auto_case BLOCK "cat .env"
+auto_case BLOCK "cat README.md; git push origin HEAD"
+
+# ---------- guard-edit.sh: edits to the guard rails always ask ----------
+edit_case() { # expect(ASK|PASS) file
+  local out actual=PASS
+  out=$(jq -nc --arg f "$2" '{hook_event_name:"PreToolUse", tool_name:"Edit", tool_input:{file_path:$f}}' | bash "$HOOKS/guard-edit.sh" 2>/dev/null)
+  printf '%s' "$out" | grep -q '"permissionDecision":"ask"' && actual=ASK
+  row guard-edit.sh "$1" "$actual" "$2"
+}
+edit_case ASK /w/CLAUDE.md
+edit_case ASK /w/.claude/settings.json
+edit_case ASK /w/.claude/settings.local.json
+edit_case ASK /w/.claude/hooks/guard-bash.sh
+edit_case ASK /w/.claude/commands/ship.md
+edit_case ASK /w/.mcp.json
+edit_case PASS /w/services/api/main.go
+edit_case PASS /w/.claude/work/ABC-1/plan.md
+
 # ---------- permission-relay.sh: no dashboard → no decision, no delay ----------
 start=$(date +%s)
 relay_out=$(printf '%s' '{"hook_event_name":"PermissionRequest","session_id":"s","tool_name":"Bash","tool_input":{"command":"git push"}}' |

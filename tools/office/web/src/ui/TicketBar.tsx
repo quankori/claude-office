@@ -9,7 +9,7 @@ import { activeRun, useOfficeStore } from '../store/office';
 import type { RunCommand, RunView, TicketInfo } from '../types';
 import { useNow } from '../useHeldValue';
 import { useDesk } from './desk';
-import { formatDuration } from './format';
+import { formatDuration, formatTokens } from './format';
 import { Icon } from './icons';
 import { defaultTab, implemented, KEY_RE, nextSteps, type Step } from './steps';
 
@@ -288,7 +288,8 @@ function TicketList({ list }: { list: TicketInfo[] }) {
                 >
                   <strong>{tk.key}</strong>
                   <span className={`tag-status st-${tk.status ?? ''}`}>{tk.status ? planStatusText(t, tk.status) : t('statusNoPlan')}</span>
-                  <span className="muted mono">{new Date(tk.updatedAt).toLocaleString([], { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })}</span>
+                  {tk.tokens > 0 && <span className="token-chip small">{formatTokens(tk.tokens)}</span>}
+                  <span className="muted mono">{new Date(tk.updatedAt).toLocaleString([], { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false })}</span>
                 </button>
               </li>
             ))}
@@ -316,6 +317,7 @@ export function TicketBar() {
           <Icon name="jira" size={15} />
           <strong>{open.key}</strong>
           <span className={`tag-status st-${open.status ?? ''}`}>{open.status ? planStatusText(t, open.status) : t('statusNoPlan')}</span>
+          {open.tokens > 0 && <span className="token-chip small">{t('tokensShort', { n: formatTokens(open.tokens) })}</span>}
         </button>
         <TicketActions ticket={open} workspace={tickets.data?.workspace ?? ''} compact />
       </div>
