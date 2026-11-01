@@ -12,12 +12,14 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"sort"
 	"strings"
 	"time"
 
 	"aioffice/internal/event"
 	"aioffice/internal/hub"
+	"aioffice/internal/runner"
 	"aioffice/internal/state"
 )
 
@@ -38,6 +40,8 @@ type Permission struct {
 	Project   string    `json:"project"`
 	Tool      string    `json:"tool"`
 	Target    string    `json:"target"`
+	RunID     string    `json:"runId,omitempty"`     // asked by a run started in the dashboard: no terminal fallback
+	TicketKey string    `json:"ticketKey,omitempty"` // the run's ticket
 	CreatedAt time.Time `json:"createdAt"`
 	ExpiresAt time.Time `json:"expiresAt"`
 }
@@ -50,6 +54,8 @@ type pendingPermission struct {
 type stateWithPermissions struct {
 	state.Snapshot
 	Permissions []Permission `json:"permissions"`
+	Runs        []runner.Run `json:"runs"`
+	Runner      runner.Info  `json:"runner"`
 }
 
 // userAction lets a request through only when it comes from the dashboard page: it must carry the
@@ -202,6 +208,9 @@ func (s *Server) decidePermission(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) planTarget(w http.ResponseWriter, cwd string) (project string, ok bool) {
+	if cwd != "" && cwd == s.opt.Workspace {
+		return filepath.Base(cwd), true
+	}
 	project, known := s.opt.Office.ProjectForCwd(cwd)
 	if !known {
 		http.Error(w, "no session works in this folder", http.StatusNotFound)

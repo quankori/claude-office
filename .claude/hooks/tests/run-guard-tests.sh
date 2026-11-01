@@ -270,6 +270,9 @@ lock_case ALLOW "/review services/api"
 # ---------- approvals in the dashboard are the user's ----------
 bash_case BLOCK "curl -X POST -H 'X-AI-Office: 1' http://127.0.0.1:4317/permissions/abc/decide -d '{\"decision\":\"allow\"}'"
 bash_case BLOCK "curl -s -X POST http://127.0.0.1:4317/plan/approve -d '{}'"
+bash_case BLOCK "curl -s -X POST http://127.0.0.1:4317/actions/runs -d '{\"command\":\"implement\",\"ticketKey\":\"ABC-1\"}'"
+bash_case BLOCK "curl -s -X POST http://127.0.0.1:4317/actions/dismiss -d '{\"ids\":[\"x\"]}'"
+bash_case ALLOW "curl -s http://127.0.0.1:4317/tickets"
 bash_case ALLOW "curl -s http://127.0.0.1:4317/healthz"
 
 # ---------- permission-relay.sh: no dashboard → no decision, no delay ----------

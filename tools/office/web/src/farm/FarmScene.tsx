@@ -5,7 +5,7 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { useT } from '../i18n';
-import { byFirstSeen, pickSession, useOfficeStore } from '../store/office';
+import { byFirstSeen, fireReason, newestByTicket, pickSession, sessionPlanStatus, useOfficeStore } from '../store/office';
 import type { AgentView, PlanView, SessionView } from '../types';
 import { Barn } from './Barn';
 import { Farm } from './Farm';
@@ -201,6 +201,7 @@ export function FarmScene() {
   const sessionsMap = useOfficeStore((s) => s.sessions);
   const agentsMap = useOfficeStore((s) => s.agents);
   const plans = useOfficeStore((s) => s.plans);
+  const runs = useOfficeStore((s) => s.runs);
   const selectedSessionId = useOfficeStore((s) => s.selectedSessionId);
   const selectedAgentKey = useOfficeStore((s) => s.selectedAgentKey);
   const selectSession = useOfficeStore((s) => s.selectSession);
@@ -258,10 +259,10 @@ export function FarmScene() {
     if (!useView.getState().allBarns) ask({ kind: 'fit' });
   }, [idKey, ask]);
 
-  const planStatus = (s: SessionView) =>
-    s.ticketKey
-      ? plans.find((p) => p.ticketKey === s.ticketKey && (p.cwd && s.cwd ? p.cwd === s.cwd : p.project === s.project))?.status
-      : undefined;
+  const planStatus = (s: SessionView) => sessionPlanStatus(s, plans);
+  const title = (s: SessionView) => s.ticketKey ?? runs.find((r) => r.sessionId === s.id)?.ticketKey ?? t('noTicket');
+  const newest = useMemo(() => newestByTicket(Object.values(sessionsMap)), [sessionsMap]);
+  const shipped = (s: SessionView) => planStatus(s) === 'DONE' && newest.get(s.ticketKey ?? '') === s.id;
 
   const onSelectSession = useCallback(
     (id: string) => {
@@ -295,6 +296,7 @@ export function FarmScene() {
         {barns.length === 0 ? (
           <Barn
             session={placeholder}
+            title=""
             origin={{ x: 0, z: 0 }}
             agents={empty}
             waiting={[]}
@@ -311,6 +313,9 @@ export function FarmScene() {
             <Barn
               key={s.id}
               session={s}
+              title={title(s)}
+              fire={fireReason(s, runs, plans)}
+              shipped={shipped(s)}
               origin={slots.get(s.id)!}
               agents={agentGroups.get(s.id) ?? empty}
               waiting={waitingGroups.get(s.id) ?? []}

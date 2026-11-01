@@ -47,6 +47,11 @@ var schema = []string{
 	`CREATE INDEX IF NOT EXISTS idx_events_session ON events(session_id, seq)`,
 	`CREATE INDEX IF NOT EXISTS idx_events_agent ON events(agent_key, seq)`,
 	`CREATE INDEX IF NOT EXISTS idx_events_ts ON events(ts)`,
+	// Sessions the user cleared from the farm; ts in Unix milliseconds.
+	`CREATE TABLE IF NOT EXISTS dismissed (
+		session_id TEXT PRIMARY KEY,
+		ts         INTEGER NOT NULL
+	)`,
 }
 
 // Store is the event history store.
@@ -294,11 +299,45 @@ func (s *Store) Sessions(ctx context.Context, since time.Time, limit int) ([]Ses
 	return out, rows.Err()
 }
 
-// DeleteBefore removes events older than t (history retention).
+// DeleteBefore removes events (and records of cleared sessions) older than t (history retention).
 func (s *Store) DeleteBefore(ctx context.Context, t time.Time) (int64, error) {
 	res, err := s.db.ExecContext(ctx, "DELETE FROM events WHERE ts < ?", t.UnixMilli())
 	if err != nil {
 		return 0, fmt.Errorf("delete old history: %w", err)
 	}
+	if _, err := s.db.ExecContext(ctx, "DELETE FROM dismissed WHERE ts < ?", t.UnixMilli()); err != nil {
+		return 0, fmt.Errorf("delete old dismissals: %w", err)
+	}
 	return res.RowsAffected()
+}
+
+// Dismiss records that the user cleared these sessions from the farm at time t.
+func (s *Store) Dismiss(ctx context.Context, ids []string, t time.Time) error {
+	for _, id := range ids {
+		if _, err := s.db.ExecContext(ctx,
+			"INSERT INTO dismissed (session_id, ts) VALUES (?, ?) ON CONFLICT(session_id) DO UPDATE SET ts = excluded.ts",
+			id, t.UnixMilli()); err != nil {
+			return fmt.Errorf("record dismissal: %w", err)
+		}
+	}
+	return nil
+}
+
+// Dismissed returns the sessions cleared since t and when.
+func (s *Store) Dismissed(ctx context.Context, since time.Time) (map[string]time.Time, error) {
+	rows, err := s.db.QueryContext(ctx, "SELECT session_id, ts FROM dismissed WHERE ts >= ?", since.UnixMilli())
+	if err != nil {
+		return nil, fmt.Errorf("read dismissals: %w", err)
+	}
+	defer rows.Close()
+	out := map[string]time.Time{}
+	for rows.Next() {
+		var id string
+		var ts int64
+		if err := rows.Scan(&id, &ts); err != nil {
+			return nil, fmt.Errorf("read dismissals: %w", err)
+		}
+		out[id] = time.UnixMilli(ts).UTC()
+	}
+	return out, rows.Err()
 }

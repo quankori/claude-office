@@ -1,5 +1,5 @@
 import { roleLabel } from './office/palette';
-import type { AgentView } from './types';
+import type { AgentView, PermissionView } from './types';
 
 // Browsers only allow sound and the notification permission prompt after a user gesture.
 let audio: AudioContext | null = null;
@@ -13,6 +13,41 @@ export async function enableAlerts(): Promise<boolean> {
   const permission =
     Notification.permission === 'default' ? await Notification.requestPermission() : Notification.permission;
   return permission === 'granted' || audio.state === 'running';
+}
+
+function tone(freq: number, start: number, length: number, type: OscillatorType, volume: number): void {
+  if (!audio) return;
+  const osc = audio.createOscillator();
+  const gain = audio.createGain();
+  osc.type = type;
+  osc.frequency.setValueAtTime(freq, start);
+  gain.gain.setValueAtTime(0.0001, start);
+  gain.gain.exponentialRampToValueAtTime(volume, start + 0.02);
+  gain.gain.exponentialRampToValueAtTime(0.0001, start + length);
+  osc.connect(gain).connect(audio.destination);
+  osc.start(start);
+  osc.stop(start + length + 0.05);
+}
+
+/** "Done": a rising four-note fanfare. */
+export function fanfare(): void {
+  if (!audio || audio.state !== 'running') return;
+  const t = audio.currentTime;
+  [523, 659, 784, 1047, 1319].forEach((f, i) => tone(f, t + i * 0.14, i === 4 ? 0.7 : 0.22, 'triangle', 0.16));
+}
+
+/** "Fire": a two-tone siren, about two seconds. */
+export function alarm(): void {
+  if (!audio || audio.state !== 'running') return;
+  const t = audio.currentTime;
+  for (let i = 0; i < 8; i++) tone(i % 2 ? 660 : 880, t + i * 0.24, 0.22, 'sawtooth', 0.07);
+}
+
+/** Browser notification, when the user allowed them. */
+export function notify(title: string, body: string, tag: string): void {
+  if ('Notification' in window && Notification.permission === 'granted') {
+    new Notification(title, { body, tag });
+  }
 }
 
 export function ding(): void {
@@ -44,4 +79,13 @@ export function alertAttention(agent: AgentView, roomLabel: string): void {
       tag: agent.key,
     });
   }
+}
+
+/** A permission prompt appeared (from a run in the dashboard or the relay hook): same cooldown as the cow alert. */
+export function alertPermission(p: PermissionView, roomLabel: string): void {
+  const now = Date.now();
+  if ((lastAlert.get(p.agentKey) ?? 0) > now - ALERT_COOLDOWN_MS) return;
+  lastAlert.set(p.agentKey, now);
+  ding();
+  notify('Needs you', `${roomLabel}: ${[p.tool, p.target].filter(Boolean).join(' · ')}`, p.agentKey);
 }

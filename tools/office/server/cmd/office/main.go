@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"syscall"
@@ -19,6 +20,7 @@ import (
 
 	"aioffice/internal/api"
 	"aioffice/internal/hub"
+	"aioffice/internal/runner"
 	"aioffice/internal/state"
 	"aioffice/internal/store"
 )
@@ -33,6 +35,9 @@ type config struct {
 	PurgeAfter time.Duration
 	Retention  time.Duration
 	Origins    []string
+	Workspace  string // where the dashboard's runs start and its tickets live
+	ClaudeBin  string // explicit Claude Code executable (OFFICE_CLAUDE_BIN)
+	NoRuns     bool   // OFFICE_RUNS=0: the dashboard cannot start Claude Code
 }
 
 func main() {
@@ -70,12 +75,21 @@ func run(log *slog.Logger) error {
 	for _, ev := range recent {
 		office.Apply(ev)
 	}
+	// Barns the user cleared stay cleared, unless their session came back afterwards.
+	if dismissed, err := st.Dismissed(ctx, time.Now().Add(-cfg.PurgeAfter)); err != nil {
+		log.Warn("cannot read cleared sessions", "err", err)
+	} else {
+		for id, at := range dismissed {
+			office.Remove(id, at)
+		}
+	}
 	maxSeq, err := st.MaxSeq(ctx)
 	if err != nil {
 		_ = st.Close()
 		return err
 	}
 
+	rn := newRunner(cfg, log)
 	srv := api.New(api.Options{
 		Office:         office,
 		History:        st,
@@ -84,6 +98,9 @@ func run(log *slog.Logger) error {
 		StartSeq:       maxSeq,
 		AllowedOrigins: cfg.Origins,
 		StaticDir:      cfg.StaticDir,
+		Workspace:      cfg.Workspace,
+		Runner:         rn,
+		Dismissals:     st,
 		Log:            log,
 	})
 
@@ -116,8 +133,9 @@ func run(log *slog.Logger) error {
 	}
 
 	cancelBase() // close SSE streams so Shutdown does not have to wait for them
-	shutdownCtx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), 6*time.Second)
 	defer cancel()
+	rn.Shutdown(shutdownCtx) // runs started from the dashboard stop with the backend
 	if err := httpSrv.Shutdown(shutdownCtx); err != nil {
 		log.Warn("shutdown was not clean", "err", err)
 	}
@@ -125,6 +143,29 @@ func run(log *slog.Logger) error {
 		log.Warn("some events were not stored because the queue was full", "dropped", n)
 	}
 	return st.Close()
+}
+
+// newRunner sets up starting Claude Code from the dashboard; when the workspace or the executable cannot be
+// found, the dashboard says why and the rest of the office works as before.
+func newRunner(cfg config, log *slog.Logger) *runner.Runner {
+	rc := runner.Config{Workspace: cfg.Workspace, Log: log}
+	var err error
+	switch {
+	case cfg.NoRuns:
+		rc.Problem = "turned off (OFFICE_RUNS=0)"
+	case cfg.Workspace == "":
+		rc.Problem = "no workspace found; set OFFICE_WORKSPACE"
+	default:
+		if rc.Bin, err = runner.FindClaude(cfg.ClaudeBin); err != nil {
+			rc.Problem = err.Error()
+		}
+	}
+	if rc.Problem != "" {
+		log.Warn("the dashboard cannot start Claude Code", "why", rc.Problem)
+	} else {
+		log.Info("the dashboard can start Claude Code", "claude", rc.Bin, "workspace", rc.Workspace)
+	}
+	return runner.New(rc)
 }
 
 func janitor(ctx context.Context, srv *api.Server, st *store.Store, retention time.Duration, log *slog.Logger) {
@@ -156,6 +197,17 @@ func loadConfig() (config, error) {
 		WebPort:   env("OFFICE_WEB_PORT", "5173"),
 		DBPath:    env("OFFICE_DB", "data/office.db"),
 		StaticDir: os.Getenv("OFFICE_STATIC_DIR"),
+		ClaudeBin: os.Getenv("OFFICE_CLAUDE_BIN"),
+		NoRuns:    os.Getenv("OFFICE_RUNS") == "0",
+	}
+	if ws := os.Getenv("OFFICE_WORKSPACE"); ws != "" {
+		abs, err := filepath.Abs(ws)
+		if err != nil {
+			return cfg, fmt.Errorf("invalid OFFICE_WORKSPACE: %w", err)
+		}
+		cfg.Workspace = abs
+	} else if ws, err := runner.FindWorkspace("."); err == nil {
+		cfg.Workspace = ws
 	}
 	var err error
 	if cfg.StaleAfter, err = envDuration("OFFICE_STALE_AFTER", 10*time.Minute); err != nil {

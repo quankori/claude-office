@@ -17,7 +17,7 @@ Requirements: a Claude account (Max/Pro, signed in with `claude`, no API key), `
 | Your code | `services/` | copy your project folder here (only `.gitkeep` is committed) |
 | Ticket documents | `documents/<KEY>/` | specs, API contracts, notes (`.md`) for one ticket; Claude reads them all (only `.gitkeep` is committed) |
 | Two helpers | `scripts/` | `mcp-run.sh` (gives each MCP server its tokens from `.env`), `db/readonly-user.js` (read-only MongoDB user) |
-| AI Office dashboard | `tools/office/` | a 3D low-poly farm (each session a barn, each agent a cow), in Vietnamese or English; answer permission prompts and approve plans there |
+| AI Office dashboard | `tools/office/` | a 3D low-poly farm (each session a barn, each agent a cow), in Vietnamese or English; type a ticket key to plan it, then approve, implement and ship from there; read plans, reviews and the code diff; answer permission prompts |
 
 ## Quick start
 
@@ -47,7 +47,7 @@ cp env.example .env                  # then fill in the tokens IT gave you
 
 **5. Check the machine** (do this on every new machine, especially a Mac):
 ```bash
-bash .claude/hooks/tests/run-guard-tests.sh | tail -1   # must print: Total: 193 PASS, 0 FAIL
+bash .claude/hooks/tests/run-guard-tests.sh | tail -1   # must print: Total: 196 PASS, 0 FAIL
 make -C tools/office test                               # Go tests + Vitest + build
 ```
 
@@ -156,10 +156,12 @@ On top of that, every other agent has `disallowedTools: mcp__db__*`; `settings.j
 - **`ticket-lock.sh`**: one ticket at a time (see [Workflow](#workflow)).
 - **Secrets**: commands that reference token variables (`$…_TOKEN`, `$…_PASSWORD`, `$…_MONGODB_URI`…) are blocked; tokens are only for the MCP servers.
 - **The guard rails cannot be changed through the shell** (`sed -i`, `cp`, `mv`, `chmod`, `rm` on `CLAUDE.md`, `.claude/settings*.json`, hooks, agents, commands, `.mcp.json`). Hooks are invoked as `bash "<path>"`, so they work even if a checkout loses the executable bit.
-- Hook tests: `make hooks-test` (193 cases).
+- Hook tests: `make hooks-test` (196 cases).
 
 ## AI Office dashboard
-A 3D low-poly farm showing every agent live (fed by `office-emit.sh`): each session is a barn, each agent a cow that walks to its desk, types, reads, visits the Jira board or the milk tanks (DB), and shows "! Needs you" when it waits for you. The page is in Vietnamese by default (VI / EN switch at the top), shows only the barn of the open ticket (toggle "One barn / All barns"), and has a "Waiting for you" list where you answer permission prompts and approve plans.
+A 3D low-poly farm showing every agent live (fed by `office-emit.sh`): each session is a barn named after its ticket, each agent a cow that walks to its desk, types, reads, visits the Jira board or the milk tanks (DB), and shows "! Needs you" when it waits for you. The page is in Vietnamese by default (VI / EN switch at the top), shows only the barn of the open ticket (toggle "One barn / All barns"), and has a "Waiting for you" list where you answer permission prompts and approve plans.
+
+Most of a ticket can be run from the page instead of the editor: type the key in the ticket box (runs `/ticket KEY`), then **Approve** (edits the plan like `/approve KEY`), **Approve & implement**, **Ship** or **Drop ticket** (these run the same slash command as Claude Code headless in the workspace; its permission prompts wait in the dashboard). The ticket view renders the plan, review, test report, summary and Jira comment, shows the code the ticket changed as a git-style diff, and keeps Claude's log with a box to answer it. A shipped ticket gets a cattle truck at its barn and a big green banner; a failed run or an API error sets the barn on fire with a red banner and an alarm. Finished barns can be cleared from the list.
 ```bash
 make office                      # http://127.0.0.1:5173
 tools/office/scripts/replay.sh   # demo without Claude Code

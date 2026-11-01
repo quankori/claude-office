@@ -64,9 +64,7 @@ function CowCard() {
         <span className="role-dot" style={{ background: agent.role === 'lead' ? '#d64545' : paletteFor(agent.role).shirt }} />
         <div>
           <strong>{roleLabel(agent.role, lang)}</strong>
-          <span className="muted">
-            {session?.project} {session?.ticketKey ? `· ${session.ticketKey}` : ''}
-          </span>
+          <span className="muted">{session?.ticketKey ?? t('noTicket')}</span>
         </div>
         <button type="button" className="icon-btn" onClick={() => select(null)} aria-label={t('close')}>
           <Icon name="close" />
@@ -93,14 +91,14 @@ function CowCard() {
 
 function FeedCard({ e, ticket, onPick }: { e: OfficeEvent; ticket?: string; onPick: (e: OfficeEvent) => void }) {
   const lang = useLang();
+  const t = useT();
   const kind = activityKind(e);
   return (
     <li className={`feed-card k-${kind}${e.attention ? ' attention' : ''}`}>
       <button type="button" onClick={() => onPick(e)}>
         <span className="feed-head">
           <span className="role-dot" style={{ background: e.role === 'lead' ? '#d64545' : paletteFor(e.role).shirt }} />
-          <strong>{e.project}</strong>
-          {ticket && <span className="key">{ticket}</span>}
+          <strong>{ticket ?? e.ticketKey ?? t('noTicket')}</strong>
           <span className="role-chip">{roleLabel(e.role, lang)}</span>
           <span className="mono muted time">{formatTime(e.ts)}</span>
         </span>
@@ -138,6 +136,13 @@ export function ActivityPanel() {
         .filter((e) => matches(filter, activityKind(e))),
     [history.data, filter],
   );
+
+  // Tickets of sessions that left the farm (cleared or purged) still name their events.
+  const ticketOf = useMemo(() => {
+    const m = new Map<string, string>();
+    for (const e of history.data?.pages.flatMap((p) => p.items) ?? []) if (e.ticketKey && !m.has(e.sessionId)) m.set(e.sessionId, e.ticketKey);
+    return m;
+  }, [history.data]);
 
   const pick = (e: OfficeEvent) => {
     if (!sessions[e.sessionId]) return;
@@ -209,7 +214,7 @@ export function ActivityPanel() {
         {!history.isPending && items.length === 0 && <p className="muted pad">{t('nothing')}</p>}
         <ol className="feed">
           {items.map((e) => (
-            <FeedCard key={e.seq} e={e} ticket={sessions[e.sessionId]?.ticketKey} onPick={pick} />
+            <FeedCard key={e.seq} e={e} ticket={sessions[e.sessionId]?.ticketKey ?? ticketOf.get(e.sessionId)} onPick={pick} />
           ))}
         </ol>
         {history.hasNextPage && (

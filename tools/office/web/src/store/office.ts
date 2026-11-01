@@ -1,7 +1,18 @@
 import { useMemo } from 'react';
 import { create } from 'zustand';
 import { useShallow } from 'zustand/react/shallow';
-import type { AgentView, PermissionView, PlanView, PurgeMsg, SessionView, Snapshot, StreamEventMsg } from '../types';
+import type {
+  AgentView,
+  PermissionView,
+  PlanView,
+  PurgeMsg,
+  RunLogLine,
+  RunnerInfo,
+  RunView,
+  SessionView,
+  Snapshot,
+  StreamEventMsg,
+} from '../types';
 
 export type Connection = 'connecting' | 'live' | 'offline';
 
@@ -14,6 +25,9 @@ interface OfficeState {
   agents: Record<string, AgentView>;
   plans: PlanView[];
   permissions: PermissionView[];
+  runs: RunView[];
+  runner: RunnerInfo;
+  runLogs: Record<string, RunLogLine[]>;
   connection: Connection;
   selectedSessionId: string | null;
   selectedAgentKey: string | null;
@@ -24,6 +38,9 @@ interface OfficeState {
   applyPurge: (msg: PurgeMsg) => void;
   setPermissions: (list: PermissionView[]) => void;
   setPlans: (list: PlanView[]) => void;
+  setRuns: (list: RunView[]) => void;
+  upsertRun: (run: RunView) => void;
+  appendRunLog: (runId: string, lines: RunLogLine[], replace?: boolean) => void;
   setConnection: (c: Connection) => void;
   selectSession: (id: string) => void;
   selectAgent: (key: string | null) => void;
@@ -31,6 +48,11 @@ interface OfficeState {
 }
 
 const CLOSED = ['DONE', 'DROPPED'];
+const MAX_LOG = 1500;
+
+function newer(a: RunView, b: RunView): boolean {
+  return Date.parse(a.updatedAt) > Date.parse(b.updatedAt);
+}
 
 /** Whether the session works on a ticket that is still open (planned, approved, not shipped or dropped). */
 export function onOpenTicket(s: SessionView, plans: PlanView[]): boolean {
@@ -59,6 +81,9 @@ export const useOfficeStore = create<OfficeState>()((set) => ({
   agents: {},
   plans: [],
   permissions: [],
+  runs: [],
+  runner: { enabled: false },
+  runLogs: {},
   connection: 'connecting',
   selectedSessionId: null,
   selectedAgentKey: null,
@@ -77,6 +102,11 @@ export const useOfficeStore = create<OfficeState>()((set) => ({
         agents,
         plans: snap.plans ?? [],
         permissions: snap.permissions ?? [],
+        runs: (snap.runs ?? []).map((r) => {
+          const cur = st.runs.find((x) => x.id === r.id);
+          return cur && newer(cur, r) ? cur : r; // a run update may arrive while the snapshot is in flight
+        }),
+        runner: snap.runner ?? { enabled: false },
         selectedSessionId: pickSession(sessions, st.selectedSessionId, snap.plans ?? []),
         selectedAgentKey: st.selectedAgentKey && agents[st.selectedAgentKey] ? st.selectedAgentKey : null,
       };
@@ -113,6 +143,33 @@ export const useOfficeStore = create<OfficeState>()((set) => ({
 
   setPermissions: (permissions) => set({ permissions }),
   setPlans: (plans) => set({ plans }),
+  setRuns: (runs) =>
+    set((st) => {
+      const ids = new Set(runs.map((r) => r.id));
+      return { runs, runLogs: Object.fromEntries(Object.entries(st.runLogs).filter(([id]) => ids.has(id))) };
+    }),
+  upsertRun: (run) =>
+    set((st) => {
+      const i = st.runs.findIndex((r) => r.id === run.id);
+      if (i < 0) return { runs: [...st.runs, run] };
+      if (newer(st.runs[i], run)) return st;
+      const runs = [...st.runs];
+      runs[i] = run;
+      return { runs };
+    }),
+  appendRunLog: (runId, lines, replace = false) =>
+    set((st) => {
+      const old = st.runLogs[runId] ?? [];
+      let next: RunLogLine[];
+      if (replace) {
+        const last = lines.at(-1)?.seq ?? 0;
+        next = [...lines, ...old.filter((l) => l.seq > last)];
+      } else {
+        const last = old.at(-1)?.seq ?? 0;
+        next = [...old, ...lines.filter((l) => l.seq > last)];
+      }
+      return { runLogs: { ...st.runLogs, [runId]: next.slice(-MAX_LOG) } };
+    }),
   setConnection: (connection) => set({ connection }),
   selectSession: (id) => set({ selectedSessionId: id, selectedAgentKey: null }),
   selectAgent: (key) => set({ selectedAgentKey: key }),
@@ -136,4 +193,49 @@ export function useRoomAgents(sessionId: string | null): AgentView[] {
 /** Whether the agent has been silent long enough to fade out, at browser time nowMs. */
 export function isStale(agent: AgentView, nowMs: number, clockOffsetMs: number, staleAfterMs: number): boolean {
   return nowMs + clockOffsetMs - Date.parse(agent.lastSeen) > staleAfterMs;
+}
+
+/** The run in progress, if any (the backend runs one at a time). */
+export function activeRun(runs: RunView[]): RunView | undefined {
+  return runs.find((r) => r.status === 'running');
+}
+
+/** The newest run of a session. */
+export function latestRun(runs: RunView[], sessionId: string): RunView | undefined {
+  let out: RunView | undefined;
+  for (const r of runs) if (r.sessionId === sessionId && (!out || r.startedAt > out.startedAt)) out = r;
+  return out;
+}
+
+/**
+ * Why a barn is on fire: its run failed, or Claude stopped on an API error. Empty = not on fire. The fire goes out
+ * when the ticket is shipped or dropped, or when a newer run for the same ticket started.
+ */
+export function fireReason(s: SessionView, runs: RunView[], plans: PlanView[] = []): string {
+  const plan = sessionPlanStatus(s, plans);
+  if (plan === 'DONE' || plan === 'DROPPED') return '';
+  const run = latestRun(runs, s.id);
+  if (run?.status === 'running') return '';
+  if (run?.status === 'failed') {
+    const retried = runs.some((r) => r.ticketKey === run.ticketKey && r.startedAt > run.startedAt);
+    return retried ? '' : run.error || 'failed';
+  }
+  return s.error ?? '';
+}
+
+/** For each ticket, the session that worked on it last (the one that gets the truck when it ships). */
+export function newestByTicket(sessions: SessionView[]): Map<string, string> {
+  const out = new Map<string, SessionView>();
+  for (const s of sessions) {
+    if (!s.ticketKey) continue;
+    const cur = out.get(s.ticketKey);
+    if (!cur || Date.parse(s.lastSeen) > Date.parse(cur.lastSeen)) out.set(s.ticketKey, s);
+  }
+  return new Map([...out].map(([k, s]) => [k, s.id]));
+}
+
+/** The plan status of the ticket a session works on. */
+export function sessionPlanStatus(s: SessionView, plans: PlanView[]): string | undefined {
+  if (!s.ticketKey) return undefined;
+  return plans.find((p) => p.ticketKey === s.ticketKey && (p.cwd && s.cwd ? p.cwd === s.cwd : p.project === s.project))?.status;
 }

@@ -144,6 +144,8 @@ func TestParseCommand(t *testing.T) {
 		{"/approve  XY2-9 go with option B", "approve", "XY2-9"},
 		{"/review", "review", ""},
 		{"/review order-service", "review", ""},
+		{"/ship abc-3", "ship", "ABC-3"},
+		{"/drop ABC-4 parked", "drop", "ABC-4"},
 		{"/ticketing ABC-1", "", ""},
 		{"please run /ticket ABC-1", "", ""},
 		{"", "", ""},
@@ -155,6 +157,21 @@ func TestParseCommand(t *testing.T) {
 				t.Errorf("ParseCommand(%q) = (%q, %q), want (%q, %q)", tc.prompt, cmd, key, tc.cmd, tc.key)
 			}
 		})
+	}
+}
+
+func TestStopFailure(t *testing.T) {
+	body := `{"hook_event_name":"StopFailure","session_id":"s","error":"rate_limit","error_details":"429 Too Many Requests"}`
+	e, err := event.Normalize([]byte(body), time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if e.State != event.StateIdle || e.Target != "rate_limit: 429 Too Many Requests" {
+		t.Errorf("StopFailure = %+v", pick(e))
+	}
+	e, _ = event.Normalize([]byte(`{"hook_event_name":"StopFailure","session_id":"s"}`), time.Now())
+	if e.Target != "error" {
+		t.Errorf("StopFailure without details: target %q", e.Target)
 	}
 }
 

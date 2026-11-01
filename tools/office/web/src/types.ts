@@ -58,6 +58,8 @@ export interface SessionView {
   firstSeen: string;
   lastSeen: string;
   ended: boolean;
+  /** Why the last turn stopped on an API error (StopFailure hook). */
+  error?: string;
 }
 
 export interface PermissionView {
@@ -68,6 +70,9 @@ export interface PermissionView {
   project: string;
   tool: string;
   target: string;
+  /** Set when a run started in the dashboard asks: there is no terminal to fall back to. */
+  runId?: string;
+  ticketKey?: string;
   createdAt: string;
   expiresAt: string;
 }
@@ -99,6 +104,83 @@ export interface Snapshot {
   agents: AgentView[];
   plans: PlanView[];
   permissions?: PermissionView[];
+  runs?: RunView[];
+  runner?: RunnerInfo;
+}
+
+export type RunCommand = 'ticket' | 'approve' | 'implement' | 'ship' | 'drop';
+export type RunStatus = 'running' | 'finished' | 'failed' | 'blocked' | 'stopped';
+
+/** Claude Code started from the dashboard (tools/office/server/internal/runner). */
+export interface RunView {
+  id: string;
+  sessionId: string;
+  command: RunCommand;
+  ticketKey: string;
+  prompt: string;
+  cwd: string;
+  status: RunStatus;
+  turns: number;
+  waiting: number;
+  startedAt: string;
+  updatedAt: string;
+  endedAt?: string;
+  result?: string;
+  error?: string;
+  costUsd: number;
+}
+
+export interface RunLogLine {
+  seq: number;
+  ts: string;
+  kind: 'user' | 'text' | 'tool' | 'result' | 'error' | 'info';
+  text: string;
+}
+
+export interface RunnerInfo {
+  enabled: boolean;
+  bin?: string;
+  workspace?: string;
+  problem?: string;
+}
+
+export interface RunMsg {
+  run: RunView;
+}
+
+export interface RunsMsg {
+  runs: RunView[] | null;
+}
+
+export interface RunLogMsg {
+  runId: string;
+  lines: RunLogLine[] | null;
+}
+
+/** A folder .claude/work/<KEY>/ of the workspace. */
+export interface TicketInfo {
+  key: string;
+  status?: string;
+  open: boolean;
+  docs: string[];
+  updatedAt: string;
+}
+
+export interface TicketList {
+  workspace: string;
+  open: string;
+  tickets: TicketInfo[];
+}
+
+export interface RepoDiff {
+  repo: string;
+  branch: string;
+  base: string;
+  current: string;
+  live: boolean;
+  patch: string;
+  truncated?: boolean;
+  error?: string;
 }
 
 export interface StreamEventMsg {

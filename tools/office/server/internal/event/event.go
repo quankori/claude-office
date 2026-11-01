@@ -48,7 +48,7 @@ type Event struct {
 	Tool      string    `json:"tool,omitempty"`
 	Target    string    `json:"target,omitempty"`
 	TicketKey string    `json:"ticketKey,omitempty"`
-	Command   string    `json:"command,omitempty"` // ticket | implement | approve | review
+	Command   string    `json:"command,omitempty"` // ticket | implement | approve | review | ship | drop
 	PlanKey   string    `json:"planKey,omitempty"` // ticket whose .claude/work/<KEY>/plan.md was just written
 	Attention bool      `json:"attention"`         // needs the user (permission prompt, waiting for input)
 }
@@ -68,4 +68,8 @@ type hookInput struct {
 	Prompt           string         `json:"prompt"`
 	NotificationType string         `json:"notification_type"`
 	Message          string         `json:"message"`
+	// StopFailure: the turn ended on an API error.
+	Error                any    `json:"error"`
+	ErrorDetails         any    `json:"error_details"`
+	LastAssistantMessage string `json:"last_assistant_message"`
 }

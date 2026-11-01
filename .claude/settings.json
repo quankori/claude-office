@@ -168,6 +168,9 @@
     ],
     "Stop": [
       { "hooks": [{ "type": "command", "command": "bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/office-emit.sh\"", "timeout": 5 }] }
+    ],
+    "StopFailure": [
+      { "hooks": [{ "type": "command", "command": "bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/office-emit.sh\"", "timeout": 5 }] }
     ]
   }
 }

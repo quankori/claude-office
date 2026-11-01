@@ -123,7 +123,7 @@ esac
 
 # Approving in the AI Office dashboard (permission prompts, plans) is the user's job, never Claude's.
 case "$(printf '%s' "$CMD" | tr '[:upper:]' '[:lower:]')" in
-  *x-ai-office* | */permissions/*/decide* | */plan/approve*) block "approvals in the AI Office dashboard are for the user only" ;;
+  *x-ai-office* | */permissions/*/decide* | */plan/approve* | */actions/runs* | */actions/dismiss*) block "approvals and runs in the AI Office dashboard are for the user only" ;;
 esac
 
 # Secrets belong to the MCP servers (scripts/mcp-run.sh), never to a shell command.
