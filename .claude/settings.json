@@ -1,0 +1,173 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "model": "opus",
+  "enabledMcpjsonServers": ["atlassian", "gitlab", "db"],
+  "permissions": {
+    "allow": [
+      "Bash(go test *)",
+      "Bash(go vet *)",
+      "Bash(go build *)",
+      "Bash(go list *)",
+      "Bash(go version)",
+      "Bash(go env *)",
+      "Bash(go mod download)",
+      "Bash(go mod tidy)",
+      "Bash(gofmt *)",
+      "Bash(goimports *)",
+      "Bash(golangci-lint run *)",
+      "Bash(npm test *)",
+      "Bash(npm run test *)",
+      "Bash(npm run lint *)",
+      "Bash(npm run typecheck *)",
+      "Bash(npm run type-check *)",
+      "Bash(npm run build *)",
+      "Bash(npx tsc --noEmit *)",
+      "Bash(npx vitest *)",
+      "Bash(npx jest *)",
+      "Bash(npx eslint *)",
+      "Bash(npx playwright test *)",
+      "Bash(pnpm test *)",
+      "Bash(pnpm run test *)",
+      "Bash(pnpm lint *)",
+      "Bash(pnpm run lint *)",
+      "Bash(pnpm typecheck *)",
+      "Bash(pnpm run typecheck *)",
+      "Bash(pnpm build *)",
+      "Bash(pnpm run build *)",
+      "Bash(pnpm exec tsc --noEmit *)",
+      "Bash(pnpm exec vitest *)",
+      "Bash(pnpm exec playwright test *)",
+      "Bash(yarn test *)",
+      "Bash(yarn run test *)",
+      "Bash(yarn lint *)",
+      "Bash(yarn run lint *)",
+      "Bash(yarn typecheck *)",
+      "Bash(yarn run typecheck *)",
+      "Bash(yarn build *)",
+      "Bash(yarn run build *)",
+      "Bash(bru run *)",
+      "Bash(git status *)",
+      "Bash(git diff *)",
+      "Bash(git log *)",
+      "Bash(git show *)",
+      "Bash(git blame *)",
+      "Bash(git merge-base *)",
+      "Bash(git rev-parse *)",
+      "Bash(git ls-files *)",
+      "Bash(git symbolic-ref --short refs/remotes/origin/HEAD)",
+      "Bash(git branch --show-current)",
+      "Bash(git branch --list *)",
+      "Bash(git config user.name)",
+      "Bash(git remote get-url *)",
+      "Bash(git ls-remote --heads *)",
+      "Bash(mkdir -p documents/*)",
+      "Bash(git switch -c feature/*)",
+      "Bash(git switch feature/*)",
+      "Bash(git checkout -b feature/*)",
+      "mcp__db__*",
+      "mcp__atlassian__jira_get_*",
+      "mcp__atlassian__jira_search*",
+      "mcp__atlassian__jira_batch_get_*",
+      "mcp__atlassian__confluence_get_*",
+      "mcp__atlassian__confluence_search*",
+      "mcp__atlassian__confluence_list_*",
+      "mcp__gitlab__get_*",
+      "mcp__gitlab__list_*",
+      "mcp__gitlab__search_*",
+      "mcp__gitlab__mr_discussions",
+      "mcp__gitlab__my_issues",
+      "mcp__gitlab__whoami"
+    ],
+    "ask": [
+      "Bash(git commit *)",
+      "Bash(git push *)",
+      "Bash(git pull *)",
+      "Bash(git merge *)",
+      "Bash(git reset *)",
+      "Bash(git rebase *)",
+      "Bash(git revert *)",
+      "Bash(git cherry-pick *)",
+      "Bash(git am *)",
+      "Bash(git tag *)",
+      "Bash(git stash *)",
+      "Bash(git restore *)",
+      "Bash(gh pr *)",
+      "Bash(gh release *)",
+      "Bash(docker *)",
+      "Bash(docker-compose *)",
+      "Bash(make *)"
+    ],
+    "deny": [
+      "Read(**/.env)",
+      "Read(**/.env.*)",
+      "Read(**/*.pem)",
+      "Read(**/*.key)",
+      "Edit(/.claude/work/.sessions/**)",
+      "Bash(psql *)",
+      "Bash(mysql *)",
+      "Bash(mongosh *)",
+      "Bash(redis-cli *)",
+      "Bash(git push --force*)",
+      "Bash(git push -f*)",
+      "Bash(git push * --force*)",
+      "Bash(git push * -f*)",
+      "Bash(kubectl apply *)",
+      "Bash(kubectl delete *)",
+      "Bash(helm upgrade *)",
+      "Bash(terraform apply *)",
+      "Bash(terraform destroy *)"
+    ]
+  },
+  "hooks": {
+    "SessionStart": [
+      { "hooks": [{ "type": "command", "command": "bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/office-emit.sh\"", "timeout": 5 }] },
+      { "hooks": [{ "type": "command", "command": "bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/repos-context.sh\"", "timeout": 20 }] }
+    ],
+    "SessionEnd": [
+      { "hooks": [{ "type": "command", "command": "bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/office-emit.sh\"", "timeout": 5 }] }
+    ],
+    "UserPromptSubmit": [
+      { "hooks": [{ "type": "command", "command": "bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/ticket-lock.sh\"", "timeout": 5 }] },
+      { "hooks": [{ "type": "command", "command": "bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/git-intent.sh\"", "timeout": 5 }] },
+      { "hooks": [{ "type": "command", "command": "bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/office-emit.sh\"", "timeout": 5 }] }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [{ "type": "command", "command": "bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/guard-bash.sh\"", "timeout": 10 }]
+      },
+      {
+        "matcher": "mcp__db__.*",
+        "hooks": [{ "type": "command", "command": "bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/guard-sql.sh\"", "timeout": 10 }]
+      },
+      {
+        "matcher": "mcp__(gitlab|atlassian)__.*",
+        "hooks": [{ "type": "command", "command": "bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/guard-mcp.sh\"", "timeout": 10 }]
+      },
+      { "hooks": [{ "type": "command", "command": "bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/office-emit.sh\"", "timeout": 5 }] }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit",
+        "hooks": [{ "type": "command", "command": "bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/format-on-edit.sh\"", "timeout": 30 }]
+      },
+      { "hooks": [{ "type": "command", "command": "bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/office-emit.sh\"", "timeout": 5 }] }
+    ],
+    "PermissionRequest": [
+      { "hooks": [{ "type": "command", "command": "bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/office-emit.sh\"", "timeout": 5 }] },
+      { "hooks": [{ "type": "command", "command": "bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/permission-relay.sh\"", "timeout": 75 }] }
+    ],
+    "Notification": [
+      { "hooks": [{ "type": "command", "command": "bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/office-emit.sh\"", "timeout": 5 }] }
+    ],
+    "SubagentStart": [
+      { "hooks": [{ "type": "command", "command": "bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/office-emit.sh\"", "timeout": 5 }] }
+    ],
+    "SubagentStop": [
+      { "hooks": [{ "type": "command", "command": "bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/office-emit.sh\"", "timeout": 5 }] }
+    ],
+    "Stop": [
+      { "hooks": [{ "type": "command", "command": "bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/office-emit.sh\"", "timeout": 5 }] }
+    ]
+  }
+}

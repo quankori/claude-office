@@ -1,0 +1,1 @@
+{"hook_event_name":"PreToolUse","session_id":"sess-1","cwd":"/home/dev/office-demo","permission_mode":"default","agent_id":"a9","tool_name":"Read","tool_input":{"file_path":"/etc/hosts"},"ts":"2026-10-31T12:00:24Z","project":"office-demo"}

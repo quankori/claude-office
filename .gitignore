@@ -1,0 +1,24 @@
+# Your code: copy your project folder (or the repos) into services/. Only the placeholder is committed.
+/services/*
+!/services/.gitkeep
+
+# Per-ticket documents you add for Claude: documents/<KEY>/*.md. Only the placeholder is committed.
+/documents/*
+!/documents/.gitkeep
+
+# Generated at every session start
+.claude/context/repos.md
+
+# Per-ticket working files
+.claude/work/
+
+# Personal settings and secrets
+.claude/settings.local.json
+.env
+.env.*
+
+node_modules/
+
+# AI Office: history DB and UI build
+tools/office/data/
+tools/office/web/dist/

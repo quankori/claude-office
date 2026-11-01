@@ -1,0 +1,1 @@
+{"hook_event_name":"PreToolUse","session_id":"sess-1","cwd":"/home/dev/office-demo","permission_mode":"acceptEdits","agent_id":"a4","agent_type":"backend-go","tool_name":"Edit","tool_input":{"file_path":"/home/dev/office-demo/services/order-service/internal/order/service.go","replace_all":false},"ts":"2026-10-31T12:00:07Z","project":"office-demo"}

@@ -1,0 +1,1 @@
+{"hook_event_name":"PreToolUse","session_id":"sess-1","cwd":"/home/dev/office-demo","permission_mode":"dontAsk","agent_id":"a2","agent_type":"db-reader","tool_name":"mcp__db__execute_sql","tool_input":{"sql":"SELECT status, count(*) FROM orders GROUP BY status LIMIT 20"},"ts":"2026-10-31T12:00:12Z","project":"office-demo"}

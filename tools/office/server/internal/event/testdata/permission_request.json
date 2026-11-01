@@ -1,0 +1,1 @@
+{"hook_event_name":"PermissionRequest","session_id":"sess-1","cwd":"/home/dev/office-demo","permission_mode":"acceptEdits","agent_id":"a4","agent_type":"backend-go","tool_name":"Bash","tool_input":{"command":"cd services/order-service && go test -race ./..."},"ts":"2026-10-31T12:00:15Z","project":"office-demo"}

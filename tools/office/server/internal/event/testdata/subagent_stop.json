@@ -1,0 +1,1 @@
+{"hook_event_name":"SubagentStop","session_id":"sess-1","cwd":"/home/dev/office-demo","permission_mode":"default","agent_id":"a1","agent_type":"ticket-analyst","stop_hook_active":false,"last_assistant_message":"# Plan ABC-123 ...","ts":"2026-10-31T12:00:20Z","project":"office-demo"}
