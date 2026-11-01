@@ -47,7 +47,7 @@ cp env.example .env                  # then fill in the tokens IT gave you
 
 **5. Check the machine** (do this on every new machine, especially a Mac):
 ```bash
-bash .claude/hooks/tests/run-guard-tests.sh | tail -1   # must print: Total: 196 PASS, 0 FAIL
+bash .claude/hooks/tests/run-guard-tests.sh | tail -1   # must print: Total: 226 PASS, 0 FAIL
 make -C tools/office test                               # Go tests + Vitest + build
 ```
 
@@ -149,6 +149,8 @@ On top of that, every other agent has `disallowedTools: mcp__db__*`; `settings.j
 - **Git writes need your request, every time.** `git-intent.sh` (UserPromptSubmit) records which git actions *your current message* asks for: commit, push, push to main, PR, merge, reset… ("đừng commit" / "don't push" / "không merge" do not count). A message that is `/implement` or `/ship` counts as commit + push + MR + one ticket comment, never merge. `guard-bash.sh` blocks every other git write, including ones chained onto other commands (`npm test && git commit -am … && git push`), `--amend`, `--no-verify`, alias tricks, and `gh pr create`. Subagents may only run read-only git. The record is replaced on every message, so nothing carries over, and `settings.json` still asks you to confirm each commit and push (unless you run in bypass mode).
 - **Shared branches** `dev`, `stg`, `sbx`, `prd`: `guard-bash.sh` reads the checked-out branch (following `cd` and `git -C`) and the push target, and never lets a commit on them or a push to them through, whatever the message says; pushing all branches at once is blocked too. Change the list with `GUARD_PROTECTED_BRANCHES` in the `env` block of `.claude/settings.json`.
 - **`guard-bash.sh`** also blocks DB CLIs, force pushes (`-f`, `--force*`, `+refspec`), `git clean -f`, `rm -r` on `/`, `~`, `*`, or top-level folders, writes through `kubectl/helm/terraform/pulumi`, migrations aimed at prod/staging, reading `.env`/keys, `printenv`/`env`. It splits commands quote-aware and looks inside `bash -c '…'`, `ssh host '…'`, and heredocs fed to a shell, while data heredocs (`python3 - <<EOF`, `git commit -F - <<EOF`) are left alone. Without `jq` it **blocks every Bash command** (fail-closed).
+- **Fewer prompts for reading**: when nothing else applies, `guard-bash.sh` allows without a prompt a command that only reads inside the workspace: `cat`, `ls`, `head`/`tail`, `grep` (not recursive), `rg` (not `--hidden`/`--no-ignore`), `find` (no `-exec`/`-delete`), `wc`, `sort`, `diff`, `jq`, `echo`, read-only `git`, `for … do … done` loops over them, `cd`, and `mkdir` inside the workspace. Paths outside the workspace, `~`, `..`, globs over hidden files (`.env*`), redirects other than to `/dev/null`, `$(…)` and background jobs fall back to the normal prompt. Turn it off with `GUARD_AUTO_ALLOW_READONLY=0`.
+- **`guard-edit.sh`**: an edit to the guard rails (`CLAUDE.md`, `.claude/settings*.json`, hooks, agents, commands, `.mcp.json`) always asks, even in a mode that accepts edits on its own.
 - **`format-on-edit.sh`**: after Edit/Write, runs `goimports`/`gofmt` on `.go` files and the repo's own prettier (`node_modules/.bin`) on frontend files.
 - **`office-emit.sh`**: sends every hook event to the AI Office dashboard at `${CLAUDE_OFFICE_URL:-http://127.0.0.1:4317/events}`, with code content removed, command/prompt cut to 200 characters, and MongoDB calls reduced to database and collection. Silent when the dashboard is not running. Disable with `CLAUDE_OFFICE_DISABLED=1`; inspect the payload with `CLAUDE_OFFICE_DRY_RUN=1`.
 - **`guard-mcp.sh`**: Jira, Confluence and GitLab writes follow the same rule as git writes (see [Connecting company services](#connecting-company-services)).
@@ -156,7 +158,7 @@ On top of that, every other agent has `disallowedTools: mcp__db__*`; `settings.j
 - **`ticket-lock.sh`**: one ticket at a time (see [Workflow](#workflow)).
 - **Secrets**: commands that reference token variables (`$…_TOKEN`, `$…_PASSWORD`, `$…_MONGODB_URI`…) are blocked; tokens are only for the MCP servers.
 - **The guard rails cannot be changed through the shell** (`sed -i`, `cp`, `mv`, `chmod`, `rm` on `CLAUDE.md`, `.claude/settings*.json`, hooks, agents, commands, `.mcp.json`). Hooks are invoked as `bash "<path>"`, so they work even if a checkout loses the executable bit.
-- Hook tests: `make hooks-test` (196 cases).
+- Hook tests: `make hooks-test` (226 cases).
 
 ## AI Office dashboard
 A 3D low-poly farm showing every agent live (fed by `office-emit.sh`): each session is a barn named after its ticket, each agent a cow that walks to its desk, types, reads, visits the Jira board or the milk tanks (DB), and shows "! Needs you" when it waits for you. The page is in Vietnamese by default (VI / EN switch at the top), shows only the barn of the open ticket (toggle "One barn / All barns"), and has a "Waiting for you" list where you answer permission prompts and approve plans.

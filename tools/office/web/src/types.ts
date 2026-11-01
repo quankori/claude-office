@@ -164,6 +164,24 @@ export interface TicketInfo {
   open: boolean;
   docs: string[];
   updatedAt: string;
+  /** Every token Claude Code spent on the ticket, cache reads included. */
+  tokens: number;
+}
+
+export interface TokenCounts {
+  input: number;
+  output: number;
+  cacheWrite: number;
+  cacheRead: number;
+  calls: number;
+}
+
+export interface TicketUsage {
+  key: string;
+  tokens: TokenCounts;
+  total: number;
+  sessions: number;
+  parts: { agent: string; model: string; tokens: TokenCounts }[] | null;
 }
 
 export interface TicketList {

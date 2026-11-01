@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 
 /** Tabs of the ticket view; each groups documents of .claude/work/<KEY>/ (code and log are live views). */
-export type DeskTab = 'ticket' | 'plan' | 'code' | 'tests' | 'review' | 'result' | 'log';
+export type DeskTab = 'ticket' | 'plan' | 'code' | 'tests' | 'review' | 'result' | 'log' | 'tokens';
 
 export const TAB_DOCS: Record<DeskTab, string[]> = {
   ticket: ['ticket', 'data-answers'],
@@ -11,6 +11,7 @@ export const TAB_DOCS: Record<DeskTab, string[]> = {
   review: ['review'],
   result: ['summary', 'ship-log', 'jira-comment', 'done', 'dropped'],
   log: [],
+  tokens: [],
 };
 
 interface DeskState {

@@ -1,4 +1,15 @@
-import type { HistoryPage, PlanView, RepoDiff, RunCommand, RunLogLine, RunView, SessionSummary, Snapshot, TicketList } from '../types';
+import type {
+  HistoryPage,
+  PlanView,
+  RepoDiff,
+  RunCommand,
+  RunLogLine,
+  RunView,
+  SessionSummary,
+  Snapshot,
+  TicketList,
+  TicketUsage,
+} from '../types';
 
 async function getJSON<T>(url: string, signal?: AbortSignal): Promise<T> {
   const res = await fetch(url, { signal, headers: { Accept: 'application/json' } });
@@ -95,4 +106,8 @@ export function fetchTicketDoc(key: string, name: string, signal?: AbortSignal):
 
 export function fetchTicketDiff(key: string, signal?: AbortSignal): Promise<{ repos: RepoDiff[] }> {
   return getJSON(`/tickets/${encodeURIComponent(key)}/diff`, signal);
+}
+
+export function fetchTicketUsage(key: string, signal?: AbortSignal): Promise<{ usage: TicketUsage; runCostUsd: number }> {
+  return getJSON(`/tickets/${encodeURIComponent(key)}/usage`, signal);
 }

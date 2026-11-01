@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { activityKind, activityText } from './format';
+import { activityKind, activityText, formatTokens } from './format';
 
 describe('activityKind', () => {
   it.each([
@@ -39,5 +39,11 @@ describe('activityText in Vietnamese', () => {
     expect(activityText({ hook: 'PreToolUse', tool: 'Bash', target: 'npm test' }, 'vi')).toBe('Chạy npm test');
     expect(activityText({ hook: 'SubagentStart' }, 'vi')).toBe('Vào chuồng');
     expect(activityText({ hook: 'PermissionRequest', tool: 'Bash', target: 'git push' }, 'vi')).toBe('Cần bạn: git push');
+  });
+});
+
+describe('formatTokens', () => {
+  it('shortens big numbers', () => {
+    expect([formatTokens(9_097_221), formatTokens(12_400_000), formatTokens(649_048), formatTokens(812)]).toEqual(['9.1M', '12M', '649K', '812']);
   });
 });

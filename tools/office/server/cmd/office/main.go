@@ -23,6 +23,7 @@ import (
 	"aioffice/internal/runner"
 	"aioffice/internal/state"
 	"aioffice/internal/store"
+	"aioffice/internal/usage"
 )
 
 type config struct {
@@ -38,6 +39,7 @@ type config struct {
 	Workspace  string // where the dashboard's runs start and its tickets live
 	ClaudeBin  string // explicit Claude Code executable (OFFICE_CLAUDE_BIN)
 	NoRuns     bool   // OFFICE_RUNS=0: the dashboard cannot start Claude Code
+	RunMode    string // OFFICE_RUN_PERMISSION_MODE: acceptEdits (default) or default
 }
 
 func main() {
@@ -101,6 +103,7 @@ func run(log *slog.Logger) error {
 		Workspace:      cfg.Workspace,
 		Runner:         rn,
 		Dismissals:     st,
+		Usage:          newUsage(cfg.Workspace),
 		Log:            log,
 	})
 
@@ -148,7 +151,7 @@ func run(log *slog.Logger) error {
 // newRunner sets up starting Claude Code from the dashboard; when the workspace or the executable cannot be
 // found, the dashboard says why and the rest of the office works as before.
 func newRunner(cfg config, log *slog.Logger) *runner.Runner {
-	rc := runner.Config{Workspace: cfg.Workspace, Log: log}
+	rc := runner.Config{Workspace: cfg.Workspace, PermissionMode: cfg.RunMode, Log: log}
 	var err error
 	switch {
 	case cfg.NoRuns:
@@ -166,6 +169,14 @@ func newRunner(cfg config, log *slog.Logger) *runner.Runner {
 		log.Info("the dashboard can start Claude Code", "claude", rc.Bin, "workspace", rc.Workspace)
 	}
 	return runner.New(rc)
+}
+
+// newUsage counts tokens per ticket from the workspace's Claude Code transcripts.
+func newUsage(workspace string) *usage.Counter {
+	if workspace == "" {
+		return nil
+	}
+	return usage.New(usage.ProjectDir(usage.ClaudeDir(), workspace))
 }
 
 func janitor(ctx context.Context, srv *api.Server, st *store.Store, retention time.Duration, log *slog.Logger) {
@@ -199,6 +210,10 @@ func loadConfig() (config, error) {
 		StaticDir: os.Getenv("OFFICE_STATIC_DIR"),
 		ClaudeBin: os.Getenv("OFFICE_CLAUDE_BIN"),
 		NoRuns:    os.Getenv("OFFICE_RUNS") == "0",
+		RunMode:   env("OFFICE_RUN_PERMISSION_MODE", "acceptEdits"),
+	}
+	if cfg.RunMode != "acceptEdits" && cfg.RunMode != "default" {
+		return cfg, fmt.Errorf("invalid OFFICE_RUN_PERMISSION_MODE: %q (acceptEdits or default)", cfg.RunMode)
 	}
 	if ws := os.Getenv("OFFICE_WORKSPACE"); ws != "" {
 		abs, err := filepath.Abs(ws)

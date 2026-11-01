@@ -8,6 +8,7 @@ const ticket = (status: string | undefined, docs: string[], open = true): Ticket
   open,
   docs,
   updatedAt: '2026-11-01T10:00:00Z',
+  tokens: 0,
 });
 
 describe('nextSteps', () => {

@@ -10,6 +10,13 @@ export function formatDuration(ms: number): string {
   return `${h}h${String(m % 60).padStart(2, '0')}m`;
 }
 
+/** 9097221 → "9.1M", 649048 → "649K", 812 → "812". */
+export function formatTokens(n: number): string {
+  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(n >= 10_000_000 ? 0 : 1)}M`;
+  if (n >= 1_000) return `${Math.round(n / 1_000)}K`;
+  return String(n);
+}
+
 export function formatTime(iso: string): string {
   return new Date(iso).toLocaleTimeString(undefined, { hour12: false });
 }

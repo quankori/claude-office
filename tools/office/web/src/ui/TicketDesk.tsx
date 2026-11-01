@@ -12,7 +12,9 @@ import { DiffView } from './DiffView';
 import { Icon } from './icons';
 import { Markdown } from './Markdown';
 import { RunLog } from './RunLog';
+import { formatTokens } from './format';
 import { TicketActions, useStartRun } from './TicketBar';
+import { UsageView } from './UsageView';
 
 const TABS: { id: DeskTab; label: TextKey }[] = [
   { id: 'ticket', label: 'tabTicket' },
@@ -22,6 +24,7 @@ const TABS: { id: DeskTab; label: TextKey }[] = [
   { id: 'review', label: 'tabReview' },
   { id: 'result', label: 'tabResult' },
   { id: 'log', label: 'tabLog' },
+  { id: 'tokens', label: 'tabTokens' },
 ];
 
 function Doc({ ticketKey, name, title }: { ticketKey: string; name: string; title: boolean }) {
@@ -67,6 +70,7 @@ function tabsFor(info: TicketInfo | undefined, hasRuns: boolean): DeskTab[] {
   const docs = new Set(info?.docs ?? []);
   return TABS.map((x) => x.id).filter((id) => {
     if (id === 'log') return hasRuns || !info;
+    if (id === 'tokens') return (info?.tokens ?? 0) > 0;
     if (id === 'code') return docs.has('state');
     return TAB_DOCS[id].some((d) => docs.has(d));
   });
@@ -103,6 +107,11 @@ export function TicketDesk() {
           <Icon name="jira" size={18} />
           <strong className="desk-key">{key}</strong>
           {info?.status && <span className={`tag-status st-${info.status}`}>{planStatusText(t, info.status)}</span>}
+          {(info?.tokens ?? 0) > 0 && (
+            <button type="button" className="token-chip" onClick={() => setTab('tokens')} title={t('tokensTitle')}>
+              {t('tokensShort', { n: formatTokens(info!.tokens) })}
+            </button>
+          )}
           {running && (
             <span className="run-state rs-running">
               <span className="spinner" /> {t('runStatus_running')}
@@ -123,7 +132,8 @@ export function TicketDesk() {
         <div className={`desk-body tab-${current}`}>
           {current === 'log' && <RunLog ticketKey={key} runId={runId} />}
           {current === 'code' && <DiffView ticketKey={key} />}
-          {current !== 'log' && current !== 'code' && docs.map((d) => <Doc key={d} ticketKey={key} name={d} title={docs.length > 1} />)}
+          {current === 'tokens' && <UsageView ticketKey={key} />}
+          {current !== 'log' && current !== 'code' && current !== 'tokens' && docs.map((d) => <Doc key={d} ticketKey={key} name={d} title={docs.length > 1} />)}
           {current === 'code' && info?.docs.includes('state') && (
             <details className="state-doc">
               <summary>{t('doc_state')}</summary>

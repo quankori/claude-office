@@ -7,6 +7,7 @@ export const ticketKeys = {
   list: ['tickets'] as const,
   doc: (key: string, name: string) => ['ticket-doc', key, name] as const,
   diff: (key: string) => ['ticket-diff', key] as const,
+  usage: (key: string) => ['ticket-usage', key] as const,
 };
 
 export function useTickets() {
@@ -22,5 +23,6 @@ export function useTicketsLiveRefresh(): void {
     void queryClient.invalidateQueries({ queryKey: ticketKeys.list });
     void queryClient.invalidateQueries({ queryKey: ['ticket-doc'] });
     void queryClient.invalidateQueries({ queryKey: ['ticket-diff'] });
+    void queryClient.invalidateQueries({ queryKey: ['ticket-usage'] });
   }, [runsKey, plansKey, queryClient]);
 }
