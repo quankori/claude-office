@@ -1,0 +1,44 @@
+{
+  "mcpServers": {
+    "atlassian": {
+      "type": "stdio",
+      "command": "bash",
+      "args": [
+        "${CLAUDE_PROJECT_DIR:-.}/scripts/mcp-run.sh",
+        "--need-any", "JIRA_URL,CONFLUENCE_URL",
+        "--", "uvx", "mcp-atlassian"
+      ],
+      "env": {
+        "READ_ONLY_MODE": "true",
+        "JIRA_SSL_VERIFY": "true",
+        "CONFLUENCE_SSL_VERIFY": "true"
+      }
+    },
+    "gitlab": {
+      "type": "stdio",
+      "command": "bash",
+      "args": [
+        "${CLAUDE_PROJECT_DIR:-.}/scripts/mcp-run.sh",
+        "--need", "GITLAB_PERSONAL_ACCESS_TOKEN",
+        "--", "npx", "-y", "@zereight/mcp-gitlab@2.3.18"
+      ],
+      "env": {
+        "GITLAB_API_URL": "https://gitlab.com/api/v4",
+        "GITLAB_PERMISSION_MODE": "readonly",
+        "GITLAB_TOOLSETS": "core,pipelines"
+      }
+    },
+    "db": {
+      "type": "stdio",
+      "command": "bash",
+      "args": [
+        "${CLAUDE_PROJECT_DIR:-.}/scripts/mcp-run.sh",
+        "--map", "DATABASE_URI=AI_READONLY_DATABASE_URI",
+        "--", "uvx", "postgres-mcp", "--access-mode=restricted"
+      ],
+      "env": {
+        "DATABASE_URI": "postgresql://ai_readonly:ai_readonly@127.0.0.1:5432/postgres"
+      }
+    }
+  }
+}

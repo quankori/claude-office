@@ -1,0 +1,1 @@
+{"hook_event_name":"PreToolUse","session_id":"sess-1","cwd":"/home/dev/office-demo","permission_mode":"plan","agent_id":"a1","agent_type":"ticket-analyst","tool_name":"Grep","tool_input":{"pattern":"CreateOrder","path":"/home/dev/office-demo/services","output_mode":"content"},"ts":"2026-10-31T12:00:05Z","project":"office-demo"}

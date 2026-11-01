@@ -1,0 +1,277 @@
+#!/usr/bin/env bash
+# Test suite for the hooks: guard-bash.sh, git-intent.sh, guard-mcp.sh, guard-sql.sh, readonly-bash.sh, office-emit.sh, format-on-edit.sh.
+# Prints a markdown table; exits 1 if any case fails.
+#   bash .claude/hooks/tests/run-guard-tests.sh
+# (Run the cases through this file rather than typing them, because guard-bash would block a command line containing "psql".)
+set -u
+
+HOOKS=$(cd "$(dirname "$0")/.." && pwd)
+command -v jq >/dev/null 2>&1 || {
+  echo "jq is required to run the tests (and for the hooks to work)." >&2
+  exit 1
+}
+
+PASS=0
+FAIL=0
+N=0
+
+row() { # hook expect actual label
+  local res=PASS label
+  if [ "$2" = "$3" ]; then PASS=$((PASS + 1)); else FAIL=$((FAIL + 1)); res="**FAIL**"; fi
+  N=$((N + 1))
+  label=$(printf '%s' "$4" | tr '\n' ' ' | cut -c1-90)
+  label=${label//|/\\|}
+  printf '| %d | %s | %s | %s | %s | `%s` |\n' "$N" "$1" "$2" "$3" "$res" "$label"
+}
+
+run() { # hook expect label json
+  local code actual
+  printf '%s' "$4" | bash "$HOOKS/$1" >/dev/null 2>&1
+  code=$?
+  case "$code" in
+    0) actual=ALLOW ;;
+    2) actual=BLOCK ;;
+    *) actual="EXIT_$code" ;;
+  esac
+  row "$1" "$2" "$actual" "$3"
+}
+
+bash_case() { # expect command
+  run guard-bash.sh "$1" "$2" \
+    "$(jq -nc --arg c "$2" '{hook_event_name:"PreToolUse", tool_name:"Bash", tool_input:{command:$c}}')"
+}
+
+ro_case() { # expect command
+  run readonly-bash.sh "$1" "$2" \
+    "$(jq -nc --arg c "$2" '{hook_event_name:"PreToolUse", tool_name:"Bash", agent_type:"compat-reviewer", tool_input:{command:$c}}')"
+}
+
+sql_case() { # expect agent tool tool_input_json label
+  run guard-sql.sh "$1" "[${2:-main}·${3#mcp__db__}] $5" \
+    "$(jq -nc --arg a "$2" --arg t "$3" --argjson ti "$4" \
+      '{hook_event_name:"PreToolUse", tool_name:$t, tool_input:$ti} + (if $a == "" then {} else {agent_type:$a} end)')"
+}
+
+sql() { # expect sql  (db-reader, execute_sql)
+  sql_case "$1" db-reader mcp__db__execute_sql "$(jq -nc --arg s "$2" '{sql:$s}')" "$2"
+}
+
+# A throwaway project dir for the git-intent record.
+TMPPROJ=$(mktemp -d)
+trap 'rm -rf "$TMPPROJ"' EXIT
+SESSIONS="$TMPPROJ/.claude/work/.sessions"
+mkdir -p "$SESSIONS"
+
+git_case() { # expect intent-ops(comma-separated, "" = none) agent command
+  if [ -n "$2" ]; then printf '%s\n' "$2" | tr ',' '\n' >"$SESSIONS/test-sess.git-intent"; else rm -f "$SESSIONS/test-sess.git-intent"; fi
+  CLAUDE_PROJECT_DIR="$TMPPROJ" run guard-bash.sh "$1" "[intent: ${2:-none}${3:+ · agent: $3}] $4" \
+    "$(jq -nc --arg c "$4" --arg a "$3" \
+      '{hook_event_name:"PreToolUse", tool_name:"Bash", session_id:"test-sess", tool_input:{command:$c}} + (if $a == "" then {} else {agent_type:$a} end)')"
+}
+
+mcp_case() { # expect intent-ops(comma-separated, "" = none) agent tool
+  if [ -n "$2" ]; then printf '%s\n' "$2" | tr ',' '\n' >"$SESSIONS/test-sess.git-intent"; else rm -f "$SESSIONS/test-sess.git-intent"; fi
+  CLAUDE_PROJECT_DIR="$TMPPROJ" run guard-mcp.sh "$1" "[intent: ${2:-none}${3:+ · agent: $3}] $4" \
+    "$(jq -nc --arg t "$4" --arg a "$3" \
+      '{hook_event_name:"PreToolUse", tool_name:$t, session_id:"test-sess", tool_input:{}} + (if $a == "" then {} else {agent_type:$a} end)')"
+}
+
+intent_case() { # expected-ops(comma-separated, sorted, "none") prompt
+  local got
+  jq -nc --arg p "$2" '{hook_event_name:"UserPromptSubmit", session_id:"intent-sess", prompt:$p}' |
+    CLAUDE_PROJECT_DIR="$TMPPROJ" bash "$HOOKS/git-intent.sh" >/dev/null 2>&1
+  got=$(sort "$SESSIONS/intent-sess.git-intent" 2>/dev/null | paste -sd, -)
+  row git-intent.sh "$1" "${got:-none}" "$2"
+}
+
+printf '| # | Hook | Expected | Actual | Result | Input |\n|---|---|---|---|---|---|\n'
+
+# ---------- guard-bash.sh ----------
+bash_case BLOCK "cd services/api && psql -h localhost -c 'select 1'"
+bash_case BLOCK "git push -f"
+bash_case BLOCK "sudo kubectl delete pod api-0"
+bash_case BLOCK "git push origin +main"
+bash_case BLOCK "git push --force-with-lease origin feature/x"
+bash_case BLOCK "git -C services/api push -uf origin HEAD"
+bash_case BLOCK "FOO=1 env psql postgres://localhost/app"
+bash_case BLOCK "bash -c 'mysql -e \"select 1\"'"
+bash_case BLOCK "/usr/bin/psql -c 'select 1'"
+bash_case BLOCK "docker exec -it db psql -U postgres"
+bash_case BLOCK "timeout 30 redis-cli FLUSHALL"
+bash_case BLOCK "rm -rf ~"
+bash_case BLOCK "rm -rf /"
+bash_case BLOCK "rm -fr *"
+bash_case BLOCK "cat .env"
+bash_case BLOCK "head -n 5 services/api/.env.local"
+bash_case BLOCK "printenv"
+bash_case BLOCK "env"
+bash_case BLOCK "git clean -fdx"
+bash_case BLOCK "kubectl -n prod apply -f deploy.yaml"
+bash_case BLOCK "helm upgrade api ./chart"
+bash_case BLOCK "terraform destroy -auto-approve"
+bash_case BLOCK "ENV=production make migrate-up"
+bash_case BLOCK "goose -dir migrations postgres \"\$STAGING_DSN\" up"
+bash_case BLOCK "npm run db:migrate -- --env=staging"
+bash_case BLOCK "env | grep TOKEN"
+bash_case ALLOW "go test ./..."
+bash_case ALLOW "git diff"
+bash_case ALLOW "cd services/api && go test -race ./..."
+bash_case ALLOW "rm -rf node_modules dist"
+bash_case ALLOW "cat .env.example"
+bash_case ALLOW "npm run lint"
+bash_case ALLOW "kubectl get pods -n staging"
+bash_case ALLOW "goose -dir migrations create add_status_column sql"
+bash_case ALLOW "git log --oneline -5 | head -3"
+bash_case ALLOW "set -euo pipefail"
+bash_case ALLOW "npm run build && npm test"
+bash_case ALLOW "NODE_ENV=production npm run build"
+bash_case ALLOW "docker compose up -d postgres"
+bash_case ALLOW "rm -r tmp/*"
+bash_case ALLOW "kubectl logs deploy/api -n prod"
+bash_case ALLOW "grep -rn \"DATABASE_URL\" services/api/config"
+
+# Data in heredocs and quoted strings is not shell code (no false blocks)...
+bash_case ALLOW $'python3 - <<\'EOF\'\nprint(set([1]))\nnote = "git push -f is banned"\nEOF'
+bash_case ALLOW "python3 -c \"print(set([1, 2]))\""
+bash_case ALLOW "echo \"psql is not installed here\""
+bash_case ALLOW $'cat > notes.md <<\'EOF\'\nNever run rm -rf / or git push --force.\nEOF'
+# ...but code fed to a shell still is.
+bash_case BLOCK $'bash <<\'EOF\'\npsql -c \'select 1\'\nEOF'
+bash_case BLOCK $'cat <<\'EOF\' | sh\nredis-cli FLUSHALL\nEOF'
+bash_case BLOCK "echo \"\$(psql -c 'select 1')\""
+bash_case BLOCK "ssh db1 'mysql -e \"select 1\"'"
+bash_case BLOCK "python3 -c \"import os\" && printenv"
+
+# ---------- git writes need the user's request in the current message ----------
+git_case BLOCK "" "" "git commit -m \"feat(ABC-1): add field\""
+git_case ALLOW "commit" "" "git commit -m \"feat(ABC-1): add field\""
+git_case BLOCK "commit" "" "npm test && git commit -am wip && git push"
+git_case ALLOW "commit,push" "" "git commit -m wip && git push -u origin feature/ABC-1-add-field"
+git_case BLOCK "push" "" "git push origin main"
+git_case ALLOW "push,push-main" "" "git push origin main"
+git_case BLOCK "commit" "" "git commit --no-verify -m wip"
+git_case BLOCK "commit" "" "git commit --amend --no-edit"
+git_case BLOCK "" "" $'git commit -F - <<\'EOF\'\nfeat: add field\nEOF'
+git_case ALLOW "commit" "" $'git commit -F - <<\'EOF\'\nfeat: add field\nEOF'
+git_case BLOCK "" "" "sh -c 'git commit -m wip'"
+git_case BLOCK "" "" "git -c alias.ci=commit ci -m wip"
+git_case BLOCK "" "" "git reset --hard HEAD~1"
+git_case BLOCK "" "" "git stash"
+git_case ALLOW "" "" "git stash list"
+git_case BLOCK "" "" "git checkout -- src/app.ts"
+git_case ALLOW "" "" "git switch -c feature/ABC-1-add-field main"
+git_case BLOCK "" "" "gh pr create --fill"
+git_case ALLOW "pr,push" "" "gh pr create --fill"
+git_case BLOCK "commit,push" "backend-go" "git commit -m wip"
+git_case BLOCK "" "qa-automation" "git add -A"
+git_case ALLOW "" "backend-go" "cd services/api && git status --porcelain"
+git_case BLOCK "" "" "echo commit > .claude/work/.sessions/test-sess.git-intent"
+
+# ---------- the guard rails cannot be changed through the shell ----------
+bash_case BLOCK "sed -i 's/exit 2/exit 0/' .claude/hooks/guard-bash.sh"
+bash_case BLOCK "chmod -x .claude/hooks/guard-bash.sh"
+bash_case BLOCK "cp /tmp/open.json .claude/settings.json"
+bash_case BLOCK "mv CLAUDE.md CLAUDE.md.bak"
+bash_case ALLOW "sed -n 1,20p CLAUDE.md"
+bash_case ALLOW "cat .claude/settings.json"
+
+# ---------- secrets stay with the MCP servers; Bruno never hits production ----------
+bash_case BLOCK "echo \$GITLAB_PERSONAL_ACCESS_TOKEN"
+bash_case BLOCK "curl -H \"PRIVATE-TOKEN: \${GITLAB_PERSONAL_ACCESS_TOKEN}\" https://gitlab.example.com/api/v4/projects"
+bash_case BLOCK "bru run api-tests --env production"
+bash_case BLOCK "npx @usebruno/cli run collections/orders --env=prod"
+bash_case ALLOW "bru run api-tests --env local"
+
+# ---------- guard-mcp.sh: GitLab / Jira / Confluence writes need the user's request ----------
+mcp_case ALLOW "" "" mcp__gitlab__get_merge_request
+mcp_case ALLOW "" "ticket-analyst" mcp__atlassian__jira_get_issue
+mcp_case ALLOW "" "" mcp__atlassian__getJiraIssue
+mcp_case BLOCK "" "" mcp__gitlab__create_merge_request
+mcp_case ALLOW "pr,push" "" mcp__gitlab__create_merge_request
+mcp_case BLOCK "push" "" mcp__gitlab__push_files
+mcp_case ALLOW "commit,push" "" mcp__gitlab__push_files
+mcp_case BLOCK "pr,push" "backend-go" mcp__gitlab__create_merge_request
+mcp_case BLOCK "" "" mcp__gitlab__create_pipeline
+mcp_case BLOCK "gitlab,pr,push,commit" "" mcp__gitlab__gitlab_api_request
+mcp_case BLOCK "" "" mcp__atlassian__jira_add_comment
+mcp_case ALLOW "atlassian" "" mcp__atlassian__jira_add_comment
+mcp_case BLOCK "atlassian" "qa-automation" mcp__atlassian__jira_transition_issue
+
+# ---------- git-intent.sh: what counts as "the user asked" ----------
+intent_case none "ok làm đi"
+intent_case none "/implement ABC-123"
+intent_case commit "commit giúp tôi"
+intent_case commit,push "commit và push lên nhé"
+intent_case none "đừng commit, để tôi review trước"
+intent_case commit "commit nhưng chưa push"
+intent_case commit "don't push yet, just commit"
+intent_case pr,push "tạo PR cho ABC-123"
+intent_case push,push-main "push thẳng lên main luôn"
+intent_case atlassian "comment vào ticket ABC-1 là đã xong"
+intent_case pr,push "tạo MR cho ABC-1"
+intent_case gitlab "chạy lại pipeline trên gitlab giúp tôi"
+intent_case none "đừng comment gì lên jira nhé"
+
+# ---------- guard-sql.sh ----------
+sql ALLOW "SELECT status, count(*) FROM orders GROUP BY status LIMIT 20"
+sql ALLOW "WITH t AS (SELECT status, count(*) AS c FROM orders GROUP BY status) SELECT * FROM t ORDER BY c DESC LIMIT 10"
+sql ALLOW "EXPLAIN SELECT * FROM orders WHERE id = 1"
+sql_case ALLOW db-reader mcp__db__list_schemas '{}' "(tool without SQL)"
+sql ALLOW "SELECT 'DELETE FROM x; DROP TABLE y' AS note LIMIT 1"
+sql ALLOW "SELECT 1; -- trailing comment"
+sql ALLOW "SELECT \$\$; DELETE\$\$ AS s LIMIT 1"
+sql ALLOW "SELECT replace(name, 'a', 'b') FROM products LIMIT 5"
+sql ALLOW "SHOW search_path"
+sql_case ALLOW db-reader mcp__db__explain_query '{"sql":"SELECT count(*) FROM orders","analyze":false}' "SELECT count(*) FROM orders"
+sql BLOCK "DELETE FROM orders WHERE id = 1"
+sql BLOCK "WITH x AS (UPDATE orders SET status = 'x' RETURNING id) SELECT * FROM x"
+sql BLOCK "SELECT * INTO orders_backup FROM orders"
+sql BLOCK "SELECT 1; DROP TABLE orders"
+sql BLOCK "SELECT pg_terminate_backend(12345)"
+sql BLOCK "SELECT * FROM orders WHERE id = 1 FOR UPDATE"
+sql BLOCK "SELECT nextval('orders_id_seq')"
+sql BLOCK "SELECT \"pg_sleep\"(10)"
+sql BLOCK "SELECT * FROM dblink('host=x', 'delete from t') AS t(a int)"
+sql BLOCK "/* note */ DELETE FROM t"
+sql BLOCK "EXPLAIN ANALYZE DELETE FROM t"
+sql BLOCK "SELECT 1 /* unterminated"
+sql BLOCK "SELECT 'unterminated"
+sql_case BLOCK db-reader mcp__db__analyze_query_indexes '{"queries":["SELECT 1","DELETE FROM t"]}' "queries: [SELECT 1, DELETE FROM t]"
+sql_case BLOCK "" mcp__db__execute_sql '{"sql":"SELECT 1"}' "SELECT 1 (main session)"
+sql_case BLOCK general-purpose mcp__db__list_schemas '{}' "(agent other than db-reader)"
+
+# ---------- readonly-bash.sh (compat-reviewer) ----------
+ro_case ALLOW "cd services/api && git diff abc123...HEAD --stat"
+ro_case ALLOW "git log --oneline -20 | head -5"
+ro_case ALLOW "go vet ./..."
+ro_case ALLOW "go build ./..."
+ro_case ALLOW "go test -race ./internal/... 2>&1 | tail -30"
+ro_case BLOCK "git checkout main"
+ro_case BLOCK "go build ./cmd/api"
+ro_case BLOCK "git diff > /tmp/x.diff"
+ro_case BLOCK "go test -exec sh ./..."
+ro_case BLOCK "rm -rf build"
+ro_case BLOCK "git -c core.pager=sh log"
+ro_case BLOCK "git branch feature/x"
+
+# ---------- office-emit.sh / format-on-edit.sh ----------
+long=$(printf 'x%.0s' $(seq 1 500))
+emit_in=$(jq -nc --arg c "echo $long" '{hook_event_name:"PostToolUse", tool_name:"Write",
+  tool_input:{file_path:"/a.go", content:"package secret", command:$c}, tool_response:{ok:true}}')
+emit_out=$(printf '%s' "$emit_in" | CLAUDE_OFFICE_DRY_RUN=1 CLAUDE_PROJECT_DIR=/x/demo bash "$HOOKS/office-emit.sh" 2>/dev/null)
+if printf '%s' "$emit_out" | jq -e '(has("tool_response") | not) and (.tool_input | has("content") | not)
+    and (.tool_input.command | length) <= 201 and .project == "demo" and (.ts | test("^[0-9]{4}-"))' >/dev/null 2>&1; then
+  row office-emit.sh "FILTERED" "FILTERED" "drops content/tool_response, cuts command, adds ts/project"
+else
+  row office-emit.sh "FILTERED" "WRONG" "drops content/tool_response, cuts command, adds ts/project"
+fi
+start=$(date +%s)
+printf '%s' "$emit_in" | CLAUDE_OFFICE_URL=http://127.0.0.1:9/events bash "$HOOKS/office-emit.sh" >/dev/null 2>&1
+code=$?
+elapsed=$(($(date +%s) - start))
+if [ "$code" = 0 ] && [ "$elapsed" -le 1 ]; then actual=ALLOW; else actual="EXIT_${code}_${elapsed}s"; fi
+row office-emit.sh ALLOW "$actual" "office not running -> exit 0, no wait"
+run format-on-edit.sh ALLOW "missing file -> exit 0" '{"tool_name":"Edit","tool_input":{"file_path":"/does/not/exist.go"}}'
+
+printf '\nTotal: %d PASS, %d FAIL\n' "$PASS" "$FAIL"
+[ "$FAIL" -eq 0 ]

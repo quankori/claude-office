@@ -1,0 +1,1 @@
+{"hook_event_name":"PreToolUse","session_id":"sess-1","cwd":"/home/dev/office-demo","permission_mode":"acceptEdits","agent_id":"a3","agent_type":"qa-automation","tool_name":"Bash","tool_input":{"command":"cd services/order-service && go test ./...","description":"Run tests"},"ts":"2026-10-31T12:00:10Z","project":"office-demo"}
