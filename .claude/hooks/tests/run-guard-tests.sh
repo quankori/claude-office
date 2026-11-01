@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Test suite for the hooks: guard-bash.sh, git-intent.sh, guard-mcp.sh, guard-sql.sh, readonly-bash.sh, office-emit.sh, format-on-edit.sh.
+# Test suite for the hooks: guard-bash.sh, git-intent.sh, guard-mcp.sh, guard-db.sh, readonly-bash.sh, office-emit.sh, format-on-edit.sh.
 # Prints a markdown table; exits 1 if any case fails.
 #   bash .claude/hooks/tests/run-guard-tests.sh
 # (Run the cases through this file rather than typing them, because guard-bash would block a command line containing "psql".)
@@ -46,14 +46,14 @@ ro_case() { # expect command
     "$(jq -nc --arg c "$2" '{hook_event_name:"PreToolUse", tool_name:"Bash", agent_type:"compat-reviewer", tool_input:{command:$c}}')"
 }
 
-sql_case() { # expect agent tool tool_input_json label
-  run guard-sql.sh "$1" "[${2:-main}·${3#mcp__db__}] $5" \
+db_case() { # expect agent tool tool_input_json
+  run guard-db.sh "$1" "[${2:-main}·${3#mcp__db__}] $4" \
     "$(jq -nc --arg a "$2" --arg t "$3" --argjson ti "$4" \
       '{hook_event_name:"PreToolUse", tool_name:$t, tool_input:$ti} + (if $a == "" then {} else {agent_type:$a} end)')"
 }
 
-sql() { # expect sql  (db-reader, execute_sql)
-  sql_case "$1" db-reader mcp__db__execute_sql "$(jq -nc --arg s "$2" '{sql:$s}')" "$2"
+mdb() { # expect tool tool_input_json  (as db-reader)
+  db_case "$1" db-reader "mcp__db__$2" "$3"
 }
 
 # A throwaway project dir for the git-intent record.
@@ -210,6 +210,8 @@ bash_case ALLOW "cat .claude/settings.json"
 # ---------- secrets stay with the MCP servers; Bruno never hits production ----------
 bash_case BLOCK "echo \$GITLAB_PERSONAL_ACCESS_TOKEN"
 bash_case BLOCK "curl -H \"PRIVATE-TOKEN: \${GITLAB_PERSONAL_ACCESS_TOKEN}\" https://gitlab.example.com/api/v4/projects"
+bash_case BLOCK "node scripts/count.js \"\$AI_READONLY_MONGODB_URI\""
+bash_case BLOCK "echo \$MDB_MCP_CONNECTION_STRING"
 bash_case BLOCK "bru run api-tests --env production"
 bash_case BLOCK "npx @usebruno/cli run collections/orders --env=prod"
 bash_case ALLOW "bru run api-tests --env local"
@@ -279,33 +281,33 @@ elapsed=$(($(date +%s) - start))
 if [ "$code" = 0 ] && [ -z "$relay_out" ] && [ "$elapsed" -le 2 ]; then actual=ALLOW; else actual="EXIT_${code}_${elapsed}s_out:${relay_out:0:20}"; fi
 row permission-relay.sh ALLOW "$actual" "dashboard not running -> no output, the terminal prompt shows at once"
 
-# ---------- guard-sql.sh ----------
-sql ALLOW "SELECT status, count(*) FROM orders GROUP BY status LIMIT 20"
-sql ALLOW "WITH t AS (SELECT status, count(*) AS c FROM orders GROUP BY status) SELECT * FROM t ORDER BY c DESC LIMIT 10"
-sql ALLOW "EXPLAIN SELECT * FROM orders WHERE id = 1"
-sql_case ALLOW db-reader mcp__db__list_schemas '{}' "(tool without SQL)"
-sql ALLOW "SELECT 'DELETE FROM x; DROP TABLE y' AS note LIMIT 1"
-sql ALLOW "SELECT 1; -- trailing comment"
-sql ALLOW "SELECT \$\$; DELETE\$\$ AS s LIMIT 1"
-sql ALLOW "SELECT replace(name, 'a', 'b') FROM products LIMIT 5"
-sql ALLOW "SHOW search_path"
-sql_case ALLOW db-reader mcp__db__explain_query '{"sql":"SELECT count(*) FROM orders","analyze":false}' "SELECT count(*) FROM orders"
-sql BLOCK "DELETE FROM orders WHERE id = 1"
-sql BLOCK "WITH x AS (UPDATE orders SET status = 'x' RETURNING id) SELECT * FROM x"
-sql BLOCK "SELECT * INTO orders_backup FROM orders"
-sql BLOCK "SELECT 1; DROP TABLE orders"
-sql BLOCK "SELECT pg_terminate_backend(12345)"
-sql BLOCK "SELECT * FROM orders WHERE id = 1 FOR UPDATE"
-sql BLOCK "SELECT nextval('orders_id_seq')"
-sql BLOCK "SELECT \"pg_sleep\"(10)"
-sql BLOCK "SELECT * FROM dblink('host=x', 'delete from t') AS t(a int)"
-sql BLOCK "/* note */ DELETE FROM t"
-sql BLOCK "EXPLAIN ANALYZE DELETE FROM t"
-sql BLOCK "SELECT 1 /* unterminated"
-sql BLOCK "SELECT 'unterminated"
-sql_case BLOCK db-reader mcp__db__analyze_query_indexes '{"queries":["SELECT 1","DELETE FROM t"]}' "queries: [SELECT 1, DELETE FROM t]"
-sql_case BLOCK "" mcp__db__execute_sql '{"sql":"SELECT 1"}' "SELECT 1 (main session)"
-sql_case BLOCK general-purpose mcp__db__list_schemas '{}' "(agent other than db-reader)"
+# ---------- guard-db.sh (MongoDB) ----------
+mdb ALLOW find '{"database":"app","collection":"orders","filter":{"status":"paid"},"projection":{"status":1},"limit":20}'
+mdb ALLOW count '{"database":"app","collection":"orders","query":{"deletedAt":{"$exists":false}}}'
+mdb ALLOW aggregate '{"database":"app","collection":"orders","pipeline":[{"$group":{"_id":"$status","n":{"$sum":1}}},{"$limit":20}]}'
+mdb ALLOW aggregate '{"database":"app","collection":"orders","pipeline":[{"$group":{"_id":{"$type":"$functionName"},"n":{"$sum":1}}},{"$limit":20}]}'
+mdb ALLOW aggregate '{"database":"app","collection":"orders","pipeline":[{"$lookup":{"from":"users","localField":"userId","foreignField":"_id","as":"u"}},{"$count":"n"}]}'
+mdb ALLOW find '{"database":"app","collection":"notes","filter":{"text":"use $out to export"},"limit":5}'
+mdb ALLOW explain '{"database":"app","collection":"orders","method":[{"name":"find","arguments":{"filter":{"status":"paid"}}}],"verbosity":"queryPlanner"}'
+mdb ALLOW list-collections '{"database":"app"}'
+mdb ALLOW collection-schema '{"database":"app","collection":"orders"}'
+mdb ALLOW collection-indexes '{"database":"app","collection":"orders"}'
+mdb BLOCK aggregate '{"database":"app","collection":"orders","pipeline":[{"$match":{}},{"$out":"orders_copy"}]}'
+mdb BLOCK aggregate '{"database":"app","collection":"orders","pipeline":[{"$merge":{"into":"stats"}}]}'
+mdb BLOCK aggregate '{"database":"app","collection":"orders","pipeline":"[{\"$out\":\"orders_copy\"}]"}'
+mdb BLOCK explain '{"database":"app","collection":"orders","method":[{"name":"aggregate","arguments":{"pipeline":[{"$merge":{"into":"x"}}]}}]}'
+mdb BLOCK find '{"database":"app","collection":"orders","filter":{"$where":"sleep(10000) || true"}}'
+mdb BLOCK aggregate '{"database":"app","collection":"orders","pipeline":[{"$addFields":{"x":{"$function":{"body":"function(){return 1}","args":[],"lang":"js"}}}}]}'
+mdb BLOCK aggregate '{"database":"app","collection":"orders","pipeline":[{"$group":{"_id":null,"x":{"$accumulator":{"init":"function(){}"}}}}]}'
+mdb BLOCK insert-many '{"database":"app","collection":"orders","documents":[{"a":1}]}'
+mdb BLOCK update-many '{"database":"app","collection":"orders","filter":{},"update":{"$set":{"a":1}}}'
+mdb BLOCK delete-many '{"database":"app","collection":"orders","filter":{}}'
+mdb BLOCK drop-collection '{"database":"app","collection":"orders"}'
+mdb BLOCK connect '{"connectionString":"mongodb://prod.example.com"}'
+mdb BLOCK export '{"database":"app","collection":"orders","exportTitle":"all orders"}'
+mdb BLOCK aggregate-db '{"database":"admin","pipeline":[{"$currentOp":{}}]}'
+db_case BLOCK "" mcp__db__find '{"database":"app","collection":"orders","limit":1}'
+db_case BLOCK general-purpose mcp__db__list-collections '{"database":"app"}'
 
 # ---------- readonly-bash.sh (compat-reviewer) ----------
 ro_case ALLOW "cd services/api && git diff abc123...HEAD --stat"
@@ -331,6 +333,14 @@ if printf '%s' "$emit_out" | jq -e '(has("tool_response") | not) and (.tool_inpu
   row office-emit.sh "FILTERED" "FILTERED" "drops content/tool_response, cuts command, adds ts/project"
 else
   row office-emit.sh "FILTERED" "WRONG" "drops content/tool_response, cuts command, adds ts/project"
+fi
+db_out=$(printf '%s' '{"hook_event_name":"PreToolUse","tool_name":"mcp__db__find","agent_type":"db-reader",
+  "tool_input":{"database":"app","collection":"users","filter":{"email":"a@b.c"},"limit":5}}' |
+  CLAUDE_OFFICE_DRY_RUN=1 bash "$HOOKS/office-emit.sh" 2>/dev/null)
+if printf '%s' "$db_out" | jq -e '.tool_input == {database:"app", collection:"users"}' >/dev/null 2>&1; then
+  row office-emit.sh "FILTERED" "FILTERED" "MongoDB call keeps only database/collection (no filter values)"
+else
+  row office-emit.sh "FILTERED" "WRONG" "MongoDB call keeps only database/collection (no filter values)"
 fi
 start=$(date +%s)
 printf '%s' "$emit_in" | CLAUDE_OFFICE_URL=http://127.0.0.1:9/events bash "$HOOKS/office-emit.sh" >/dev/null 2>&1

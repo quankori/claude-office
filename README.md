@@ -12,11 +12,11 @@ Requirements: a Claude account (Max/Pro, signed in with `claude`, no API key), `
 | 6 subagents | `.claude/agents/` | ticket-analyst, backend-go, frontend-react, qa-automation, compat-reviewer, db-reader |
 | 7 commands | `.claude/commands/` | `/ticket`, `/approve`, `/implement`, `/ship`, `/drop`, `/review`, `/map-services` |
 | Templates | `.claude/templates/` | plan, review report, Jira result comment |
-| Permissions + hooks | `.claude/settings.json`, `.claude/hooks/` | allow/ask/deny rules, Bash and SQL guards, git-write gate, formatter, repo discovery, event feed |
-| MCP servers | `.mcp.json` + your `.env` | Jira + Confluence, GitLab (writes only through `guard-mcp.sh`), read-only Postgres |
+| Permissions + hooks | `.claude/settings.json`, `.claude/hooks/` | allow/ask/deny rules, Bash and database guards, git-write gate, formatter, repo discovery, event feed |
+| MCP servers | `.mcp.json` + your `.env` | Jira + Confluence, GitLab (writes only through `guard-mcp.sh`), read-only MongoDB |
 | Your code | `services/` | copy your project folder here (only `.gitkeep` is committed) |
 | Ticket documents | `documents/<KEY>/` | specs, API contracts, notes (`.md`) for one ticket; Claude reads them all (only `.gitkeep` is committed) |
-| Two helpers | `scripts/` | `mcp-run.sh` (gives each MCP server its tokens from `.env`), `db/readonly-role.sql` (read-only DB role) |
+| Two helpers | `scripts/` | `mcp-run.sh` (gives each MCP server its tokens from `.env`), `db/readonly-user.js` (read-only MongoDB user) |
 | AI Office dashboard | `tools/office/` | a 3D low-poly farm (each session a barn, each agent a cow), in Vietnamese or English; answer permission prompts and approve plans there |
 
 ## Quick start
@@ -47,13 +47,13 @@ cp env.example .env                  # then fill in the tokens IT gave you
 
 **5. Check the machine** (do this on every new machine, especially a Mac):
 ```bash
-bash .claude/hooks/tests/run-guard-tests.sh | tail -1   # must print: Total: 190 PASS, 0 FAIL
+bash .claude/hooks/tests/run-guard-tests.sh | tail -1   # must print: Total: 193 PASS, 0 FAIL
 make -C tools/office test                               # Go tests + Vitest + build
 ```
 
-For DB questions, also set `AI_READONLY_DATABASE_URI` in `.env` and create the read-only role:
+For DB questions (optional), create the read-only MongoDB user once (an admin runs it; on Atlas use the UI: Database Access, role `read`), then set `AI_READONLY_MONGODB_URI` in `.env`:
 ```bash
-psql "<admin-uri>" -v ai_password='<password>' -f scripts/db/readonly-role.sql
+AI_PASSWORD='<password>' AI_DATABASES='app,billing' mongosh "<admin-uri>" --file scripts/db/readonly-user.js
 ```
 
 > **Company laptop:** your IT may push *managed settings* that override this repo (hooks, MCP servers, models): run `/status` in Claude and check *Setting sources*. A corporate proxy goes in `.env` (`HTTPS_PROXY`, `NO_PROXY`). Check which Claude account the company wants you to use with company code.
@@ -67,12 +67,12 @@ Everything you edit lives in **one file: `.env`** (personal, gitignored, created
 | Jira | `atlassian` ([mcp-atlassian](https://github.com/sooperset/mcp-atlassian), via `uvx`) | Cloud: your email + an [API token](https://id.atlassian.com/manage-profile/security/api-tokens). Server/Data Center: a Personal Access Token | `JIRA_URL`, `JIRA_USERNAME` + `JIRA_API_TOKEN`, or `JIRA_PERSONAL_TOKEN` |
 | Confluence | same `atlassian` server | same as Jira | `CONFLUENCE_URL`, `CONFLUENCE_USERNAME` + `CONFLUENCE_API_TOKEN`, or `CONFLUENCE_PERSONAL_TOKEN` |
 | GitLab | `gitlab` ([@zereight/mcp-gitlab](https://github.com/zereight/gitlab-mcp), via `npx`) | the API URL (`https://gitlab.<company>/api/v4`) + a personal access token with scope `api` (to open MRs; `read_api` if Claude should only read) | `GITLAB_API_URL`, `GITLAB_PERSONAL_ACCESS_TOKEN` |
-| Postgres | `db` (postgres-mcp, restricted) | a URI for the read-only role | `AI_READONLY_DATABASE_URI` |
+| MongoDB | `db` ([mongodb-mcp-server](https://github.com/mongodb-js/mongodb-mcp-server), `--readOnly`, via `npx`) | a URI for the read-only user `ai_readonly` (`?authSource=admin`; add `readPreference=secondaryPreferred` to keep load off the primary) | `AI_READONLY_MONGODB_URI` |
 | Bruno | none needed | nothing: collections live in the repos | install `@usebruno/cli`; Claude runs `bru run <folder> --env <local\|dev>` |
 
 Writes are exposed so shipping works (`READ_ONLY_MODE=false`, `GITLAB_PERMISSION_MODE=modify`, which has no delete tools), and `guard-mcp.sh` decides which may run: only what your current message asks for (comment on a ticket, open an MR, re-run a pipeline), or for `/implement` / `/ship` exactly the MRs and one result comment. Never from a subagent; deletes in Jira/Confluence are always blocked; GitLab file and branch writes count as commit + push. Want Claude read-only? Set `READ_ONLY_MODE=true` and `GITLAB_PERMISSION_MODE=readonly` in `.env` (shipping then stops after the push). `bru` is blocked against production environments.
 
-Other knobs: `JIRA_PROJECTS_FILTER` / `CONFLUENCE_SPACES_FILTER` (limit to some projects/spaces), `JIRA_SSL_VERIFY=false` (self-signed certificates only), `GITLAB_TOOLSETS` (default `core,pipelines`).
+Other knobs (not in `env.example`; add the line to `.env` when you need one): `JIRA_PROJECTS_FILTER` / `CONFLUENCE_SPACES_FILTER` (limit to some projects/spaces), `JIRA_SSL_VERIFY=false` / `CONFLUENCE_SSL_VERIFY=false` (self-signed certificates only), `GITLAB_TOOLSETS` (default `core,pipelines`), `HTTPS_PROXY` / `HTTP_PROXY` / `NO_PROXY` (company proxy).
 
 - **Turn a server off** on your machine: add `"disabledMcpjsonServers": ["gitlab"]` to `.claude/settings.local.json`.
 - **Use Atlassian OAuth instead of a token** (personal Cloud account): `claude mcp add --transport http --scope local atlassian https://mcp.atlassian.com/v2/mcp`, then `/mcp` → Authenticate. A local-scope server with the same name replaces the project one for you only.
@@ -138,11 +138,11 @@ Each ticket's files live in `.claude/work/<KEY>/` (gitignored): `ticket.md`, `pl
 
 | Layer | Where | Stops |
 |---|---|---|
-| 1. Role `ai_readonly` | `scripts/db/readonly-role.sql` | SELECT-only grants; `default_transaction_read_only = on`; `statement_timeout = 30s`; at most 5 connections |
-| 2. Restricted MCP | `.mcp.json`: `uvx postgres-mcp --access-mode=restricted` | the server runs read-only transactions with execution time limits |
-| 3. `guard-sql.sh` hook | `PreToolUse` on `mcp__db__.*` | only the `db-reader` agent; strips comments/strings, then allows exactly **one** SELECT/WITH/EXPLAIN/SHOW; blocks write/DDL keywords (also inside CTEs), `SELECT INTO`, `FOR UPDATE/SHARE`, side-effect functions (`pg_terminate_backend`, `dblink`, `nextval`, `pg_sleep`, `lo_*`…) |
+| 1. User `ai_readonly` | `scripts/db/readonly-user.js` | built-in role `read` only: no insert/update/delete, no `$out`/`$merge` |
+| 2. Read-only MCP | `.mcp.json`: `mongodb-mcp-server --readOnly` | write tools are not registered; pipelines with `$out`/`$merge` are refused; `connect`, `export`, `aggregate-db`, `mongodb-logs`, `list-connections`, the Atlas tools and the MongoDB Assistant tools (which send questions to an external API) are disabled, leaving only the 10 tools `guard-db.sh` allows; server-side JavaScript off; at most 100 documents per query; telemetry off |
+| 3. `guard-db.sh` hook | `PreToolUse` on `mcp__db__.*` | only the `db-reader` agent; only `find`, `aggregate`, `count`, `explain` and the metadata tools; blocks `$out`, `$merge`, `$where`, `$function`, `$accumulator` anywhere in the arguments (also inside a pipeline sent as a string) |
 
-On top of that, every other agent has `disallowedTools: mcp__db__*`; `settings.json` denies `psql`/`mysql`/`mongosh`/`redis-cli`; `guard-bash.sh` catches variants (compound commands, `sudo`, `env`, `docker exec … psql`, `bash -c '…'`).
+On top of that, every other agent has `disallowedTools: mcp__db__*`; `settings.json` denies `psql`/`mysql`/`mongosh`/`redis-cli`; `guard-bash.sh` catches variants (compound commands, `sudo`, `env`, `docker exec … mongosh`, `bash -c '…'`).
 
 ## Other safety layers
 - **`.claude/settings.json`**: allows test/lint/build for go/npm/pnpm/yarn and read-only git; **asks** for every git write (`commit/push/pull/merge/reset/rebase/revert/cherry-pick/am/tag/stash/restore`), `gh pr`/`gh release`, `docker`, `make`; allows the read-only Jira/Confluence/GitLab tools and `bru run`; **denies** reading `.env*`/`*.pem`/`*.key`, DB CLIs, force pushes, `kubectl apply/delete`, `helm upgrade`, `terraform apply/destroy`. (The template is named `env.example`, without the leading dot, so Claude can still read and maintain it.)
@@ -150,13 +150,13 @@ On top of that, every other agent has `disallowedTools: mcp__db__*`; `settings.j
 - **Shared branches** `dev`, `stg`, `sbx`, `prd`: `guard-bash.sh` reads the checked-out branch (following `cd` and `git -C`) and the push target, and never lets a commit on them or a push to them through, whatever the message says; pushing all branches at once is blocked too. Change the list with `GUARD_PROTECTED_BRANCHES` in the `env` block of `.claude/settings.json`.
 - **`guard-bash.sh`** also blocks DB CLIs, force pushes (`-f`, `--force*`, `+refspec`), `git clean -f`, `rm -r` on `/`, `~`, `*`, or top-level folders, writes through `kubectl/helm/terraform/pulumi`, migrations aimed at prod/staging, reading `.env`/keys, `printenv`/`env`. It splits commands quote-aware and looks inside `bash -c '…'`, `ssh host '…'`, and heredocs fed to a shell, while data heredocs (`python3 - <<EOF`, `git commit -F - <<EOF`) are left alone. Without `jq` it **blocks every Bash command** (fail-closed).
 - **`format-on-edit.sh`**: after Edit/Write, runs `goimports`/`gofmt` on `.go` files and the repo's own prettier (`node_modules/.bin`) on frontend files.
-- **`office-emit.sh`**: sends every hook event to the AI Office dashboard at `${CLAUDE_OFFICE_URL:-http://127.0.0.1:4317/events}`, with code content removed and command/SQL/prompt cut to 200 characters. Silent when the dashboard is not running. Disable with `CLAUDE_OFFICE_DISABLED=1`; inspect the payload with `CLAUDE_OFFICE_DRY_RUN=1`.
+- **`office-emit.sh`**: sends every hook event to the AI Office dashboard at `${CLAUDE_OFFICE_URL:-http://127.0.0.1:4317/events}`, with code content removed, command/prompt cut to 200 characters, and MongoDB calls reduced to database and collection. Silent when the dashboard is not running. Disable with `CLAUDE_OFFICE_DISABLED=1`; inspect the payload with `CLAUDE_OFFICE_DRY_RUN=1`.
 - **`guard-mcp.sh`**: Jira, Confluence and GitLab writes follow the same rule as git writes (see [Connecting company services](#connecting-company-services)).
 - **Approving in the dashboard**: `permission-relay.sh` (PermissionRequest) shows Claude Code's permission prompts in the AI Office dashboard when a dashboard tab is open, with Allow / Deny, and waits up to 60s (`CLAUDE_OFFICE_APPROVE_WAIT`) before the normal prompt appears in the terminal. Deny rules and the guard hooks run before any prompt exists, so the dashboard only replaces the click. Turn it off with `{"env": {"CLAUDE_OFFICE_REMOTE_APPROVE": "0"}}` in `.claude/settings.local.json`. Plans waiting for approval can be read and approved there too (same as `/approve KEY` without notes). Only the dashboard page may do this (the backend listens on 127.0.0.1 and requires a header other sites cannot send), and `guard-bash.sh` stops Claude from calling those endpoints itself.
 - **`ticket-lock.sh`**: one ticket at a time (see [Workflow](#workflow)).
-- **Secrets**: commands that reference token variables (`$…_TOKEN`, `$…_PASSWORD`, `$…_DATABASE_URI`…) are blocked; tokens are only for the MCP servers.
+- **Secrets**: commands that reference token variables (`$…_TOKEN`, `$…_PASSWORD`, `$…_MONGODB_URI`…) are blocked; tokens are only for the MCP servers.
 - **The guard rails cannot be changed through the shell** (`sed -i`, `cp`, `mv`, `chmod`, `rm` on `CLAUDE.md`, `.claude/settings*.json`, hooks, agents, commands, `.mcp.json`). Hooks are invoked as `bash "<path>"`, so they work even if a checkout loses the executable bit.
-- Hook tests: `make hooks-test` (190 cases).
+- Hook tests: `make hooks-test` (193 cases).
 
 ## AI Office dashboard
 A 3D low-poly farm showing every agent live (fed by `office-emit.sh`): each session is a barn, each agent a cow that walks to its desk, types, reads, visits the Jira board or the milk tanks (DB), and shows "! Needs you" when it waits for you. The page is in Vietnamese by default (VI / EN switch at the top), shows only the barn of the open ticket (toggle "One barn / All barns"), and has a "Waiting for you" list where you answer permission prompts and approve plans.
@@ -169,17 +169,6 @@ Details: [tools/office/README.md](tools/office/README.md).
 ## Personal overrides
 Put them in `.claude/settings.local.json` (gitignored), for example `{"disabledMcpjsonServers": ["gitlab"]}` to turn a server off on your machine, or `{"env": {"CLAUDE_OFFICE_DISABLED": "1"}}` to stop the dashboard feed (`CLAUDE_OFFICE_URL` points it elsewhere). Tokens go in `.env`.
 
-## Switching to MySQL
-1. In `.mcp.json`, replace the `db` server with a read-only MySQL MCP server; **keep the name `db`** so `mcp__db__*`, the `mcp__db__.*` matcher, and the agent frontmatter keep working. Its SQL parameter must be named `sql`, `query`, `queries`, `statement(s)`, `*_sql`, or `*_query` for `guard-sql.sh` to read it.
-2. Add `"env": {"GUARD_SQL_DIALECT": "mysql"}` to `.claude/settings.json`, so `guard-sql.sh` uses MySQL rules (`#` comments, `\` escapes, `"..."` strings, `` `...` `` identifiers).
-3. Create a read-only user instead of running `readonly-role.sql`:
-   ```sql
-   CREATE USER 'ai_readonly'@'%' IDENTIFIED BY '<password>' WITH MAX_USER_CONNECTIONS 5;
-   GRANT SELECT ON app_db.* TO 'ai_readonly'@'%';
-   ```
-   Limit query time with `max_execution_time` (server/session) or the MCP server's own option.
-4. Update the PII masking examples in `.claude/agents/db-reader.md` to MySQL syntax (`CONCAT(LEFT(email, 2), '***')`).
-
 ## Troubleshooting
 | Symptom | Fix |
 |---|---|
@@ -187,7 +176,7 @@ Put them in `.claude/settings.local.json` (gitignored), for example `{"disabledM
 | `make office` says Go is missing although it is installed | add `/usr/local/go/bin` to `PATH` |
 | An MCP server shows *Pending approval* | trust the folder when starting `claude`, or `claude mcp reset-project-choices` and start again |
 | `/mcp` shows `atlassian` or `gitlab` as failed | fill in the keys in `.env` (the error says which one is empty), check `uv` / `npx` are installed and the proxy settings, then `/mcp` → reconnect |
-| db-reader cannot connect | check `AI_READONLY_DATABASE_URI` in `.env` and that `uv` is installed |
+| `/mcp` shows `db` as failed | `AI_READONLY_MONGODB_URI` in `.env` is empty or wrong, or `npx` (Node ≥ 20.19) is missing; not using the DB? add `"disabledMcpjsonServers": ["db"]` to `.claude/settings.local.json` |
 | Claude does not see a repo | check that it was copied with its `.git` folder and sits at most 4 folders deep in `services/`, then start a new session and look at `.claude/context/repos.md` |
 | Shipping created no MR for a repo | the remote has no `dev`/`stg` branch, or `origin` is not on GitLab; see `.claude/work/<KEY>/ship-log.md` |
 | The Jira comment was not posted | `READ_ONLY_MODE=true` in `.env`, or the Atlassian server is down; the text is in `.claude/work/<KEY>/jira-comment.md` |

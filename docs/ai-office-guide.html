@@ -266,7 +266,7 @@ footer { grid-column: 1 / -1; border-top: 1px solid var(--line); padding-top: 16
     <li><strong>7</strong> lệnh slash</li>
     <li><strong>1</strong> cổng duyệt do bạn nắm</li>
     <li><strong>3</strong> lớp bảo vệ database độc lập</li>
-    <li><strong>190</strong> test cho hook</li>
+    <li><strong>193</strong> test cho hook</li>
     <li>không bao giờ merge, không đụng vào dev/stg/sbx/prd</li>
     <li>multi-repo hoặc monorepo</li>
     <li>nông trại 3D low-poly realtime, bò làm việc thay bạn</li>
@@ -337,11 +337,11 @@ cp env.example .env</pre></div>
     </div></li>
     <li><div>
       <p>Kiểm tra máy, nhất là khi chuyển sang máy mới hay MacBook. Bộ test hook là phần quan trọng nhất, vì nó cho biết các guard có chạy đúng với bash và công cụ của máy đó không.</p>
-      <div class="code"><pre>bash .claude/hooks/tests/run-guard-tests.sh | tail -1   <span class="c"># phải ra: Total: 190 PASS, 0 FAIL</span>
+      <div class="code"><pre>bash .claude/hooks/tests/run-guard-tests.sh | tail -1   <span class="c"># phải ra: Total: 193 PASS, 0 FAIL</span>
 make -C tools/office test                               <span class="c"># Go test + Vitest + build</span></pre></div>
     </div></li>
   </ol>
-  <div class="callout info"><p><strong>Câu hỏi về database là tuỳ chọn.</strong> Muốn plan dùng số liệu thật thì điền <code>AI_READONLY_DATABASE_URI</code> trong <code>.env</code>, rồi tạo role chỉ đọc (mỗi database một lần): <code>psql "&lt;admin-uri&gt;" -v ai_password='…' -f scripts/db/readonly-role.sql</code>.</p></div>
+  <div class="callout info"><p><strong>Câu hỏi về database là tuỳ chọn.</strong> Muốn plan dùng số liệu thật từ MongoDB thì nhờ admin tạo user chỉ đọc một lần: <code>AI_PASSWORD='…' AI_DATABASES='app,billing' mongosh "&lt;admin-uri&gt;" --file scripts/db/readonly-user.js</code> (trên Atlas thì tạo trong mục Database Access với role <code>read</code>), rồi điền <code>AI_READONLY_MONGODB_URI</code> trong <code>.env</code>.</p></div>
   <div class="callout"><p><strong>Trên WSL</strong>, hãy cài Claude Code ngay trong Linux (<code>curl -fsSL https://claude.ai/install.sh | bash</code>). Bản Windows gọi qua <code>/mnt/c/…</code> không chạy được các hook bash.</p></div>
   <div class="callout"><p><strong>Máy công ty:</strong> IT có thể cài <em>managed settings</em> đè lên cấu hình của repo (hook, MCP server, model). Gõ <code>/status</code> trong Claude và xem dòng <em>Setting sources</em>. Mạng công ty cần proxy thì điền <code>HTTPS_PROXY</code>, <code>NO_PROXY</code> trong <code>.env</code>. Nên hỏi công ty xem được dùng tài khoản Claude nào cho code của công ty.</p></div>
 </section>
@@ -355,7 +355,7 @@ make -C tools/office test                               <span class="c"># Go tes
       <tr><td>Jira</td><td><code>atlassian</code> (mcp-atlassian, chạy bằng <code>uvx</code>)</td><td>Cloud: email + API token. Server/Data Center: Personal Access Token</td><td><code>JIRA_URL</code>, <code>JIRA_USERNAME</code> + <code>JIRA_API_TOKEN</code>, hoặc <code>JIRA_PERSONAL_TOKEN</code></td></tr>
       <tr><td>Confluence</td><td>cùng server <code>atlassian</code></td><td>như Jira</td><td><code>CONFLUENCE_URL</code>, <code>CONFLUENCE_USERNAME</code> + <code>CONFLUENCE_API_TOKEN</code>, hoặc <code>CONFLUENCE_PERSONAL_TOKEN</code></td></tr>
       <tr><td>GitLab</td><td><code>gitlab</code> (@zereight/mcp-gitlab, chạy bằng <code>npx</code>)</td><td>API URL (<code>https://gitlab.&lt;công-ty&gt;/api/v4</code>) và personal access token scope <code>api</code> (để Claude mở MR; chỉ cần đọc thì <code>read_api</code>)</td><td><code>GITLAB_API_URL</code>, <code>GITLAB_PERSONAL_ACCESS_TOKEN</code></td></tr>
-      <tr><td>Postgres</td><td><code>db</code> (postgres-mcp, restricted)</td><td>URI cho role chỉ đọc</td><td><code>AI_READONLY_DATABASE_URI</code></td></tr>
+      <tr><td>MongoDB</td><td><code>db</code> (mongodb-mcp-server <code>--readOnly</code>, chạy bằng <code>npx</code>)</td><td>URI của user chỉ đọc <code>ai_readonly</code> (có <code>?authSource=admin</code>; thêm <code>readPreference=secondaryPreferred</code> để không đè tải lên primary)</td><td><code>AI_READONLY_MONGODB_URI</code></td></tr>
       <tr><td>Bruno</td><td>không cần server</td><td>không cần gì: collection nằm sẵn trong repo</td><td>cài <code>@usebruno/cli</code>; Claude chạy <code>bru run &lt;folder&gt; --env &lt;local|dev&gt;</code></td></tr>
     </tbody>
   </table></div>
@@ -363,7 +363,7 @@ make -C tools/office test                               <span class="c"># Go tes
   <ul>
     <li><strong>Tắt một server</strong> trên máy bạn: thêm <code>"disabledMcpjsonServers": ["gitlab"]</code> vào <code>.claude/settings.local.json</code>.</li>
     <li><strong>Dùng OAuth của Atlassian thay token</strong> (tài khoản Cloud cá nhân): <code>claude mcp add --transport http --scope local atlassian https://mcp.atlassian.com/v2/mcp</code>, rồi <code>/mcp</code> → Authenticate. Server cùng tên ở scope local sẽ thay server của dự án, chỉ áp cho bạn.</li>
-    <li><strong>Lọc phạm vi</strong>: <code>JIRA_PROJECTS_FILTER</code>, <code>CONFLUENCE_SPACES_FILTER</code>. Chứng chỉ tự ký: <code>JIRA_SSL_VERIFY=false</code>.</li>
+    <li><strong>Lọc phạm vi</strong>: <code>JIRA_PROJECTS_FILTER</code>, <code>CONFLUENCE_SPACES_FILTER</code>. Chứng chỉ tự ký: <code>JIRA_SSL_VERIFY=false</code>, <code>CONFLUENCE_SSL_VERIFY=false</code>. Proxy công ty: <code>HTTPS_PROXY</code>, <code>HTTP_PROXY</code>, <code>NO_PROXY</code>. Các biến này không có sẵn trong <code>env.example</code>; cần biến nào thì tự thêm dòng đó vào <code>.env</code>.</li>
   </ul>
 </section>
 
@@ -535,7 +535,7 @@ make -C tools/office test                               <span class="c"># Go tes
     <tbody>
       <tr><td><code>ticket.md</code></td><td>Orchestrator</td><td>Tóm tắt, mô tả, AC, comment và link lấy từ Jira, cùng danh sách tài liệu trong <code>documents/&lt;KEY&gt;/</code></td></tr>
       <tr><td><code>plan.md</code></td><td>ticket-analyst</td><td>AC dạng Given/When/Then, repo bị ảnh hưởng kèm bằng chứng, truy vết consumer, các phương án, thiết kế, test plan, thứ tự deploy, rủi ro, câu hỏi còn mở</td></tr>
-      <tr><td><code>data-answers.md</code></td><td>db-reader</td><td>Câu hỏi → SQL → kết quả đã che dữ liệu cá nhân → diễn giải</td></tr>
+      <tr><td><code>data-answers.md</code></td><td>db-reader</td><td>Câu hỏi → query → kết quả đã che dữ liệu cá nhân → diễn giải</td></tr>
       <tr><td><code>approval.md</code></td><td><code>/approve</code></td><td>Người duyệt (git <code>user.name</code>), thời gian, ghi chú, những gì đã sửa trong plan</td></tr>
       <tr><td><code>state.md</code></td><td><code>/implement</code></td><td>Branch và base SHA của từng git repo</td></tr>
       <tr><td><code>test-plan.md</code>, <code>test-report.md</code></td><td>qa-automation</td><td>AC → test → PASS/FAIL; lỗi được phân loại IMPL_BUG, TEST_BUG, REGRESSION, ENV hoặc FLAKY</td></tr>
@@ -576,7 +576,7 @@ make -C tools/office test                               <span class="c"># Go tes
       <tr><td><code>frontend-react</code></td><td>sonnet · medium</td><td>acceptEdits</td><td>Lập Structure map trước; TanStack Query cho server state, Zustand cho client state; chạy lint / typecheck / test / build</td></tr>
       <tr><td><code>qa-automation</code></td><td>sonnet · medium</td><td>acceptEdits</td><td>Viết test đặt tên theo AC (phải fail lúc đầu), sau đó verify và phân loại lỗi; không bao giờ nới lỏng assertion</td></tr>
       <tr><td><code>compat-reviewer</code></td><td>opus · high</td><td>chỉ đọc; Bash qua một hook allowlist</td><td>Review diff so với merge-base, gồm cả thay đổi chưa commit và file chưa track</td></tr>
-      <tr><td><code>db-reader</code></td><td>haiku · low</td><td>chỉ <code>mcp__db__*</code></td><td>Mỗi lần một câu SELECT có LIMIT, ưu tiên aggregate, che dữ liệu cá nhân</td></tr>
+      <tr><td><code>db-reader</code></td><td>haiku · low</td><td>chỉ <code>mcp__db__*</code></td><td>Mỗi lần một lệnh find / count / aggregate có giới hạn số dòng, ưu tiên aggregate, che dữ liệu cá nhân</td></tr>
     </tbody>
   </table></div>
   <p>Mọi agent trừ db-reader đều có <code>disallowedTools: mcp__db__*</code>. Agent dev không được sửa file test của QA, và không agent nào được ghi vào git.</p>
@@ -586,7 +586,7 @@ make -C tools/office test                               <span class="c"># Go tes
   <h2><span class="num">08</span>Cơ chế an toàn</h2>
   <p>Các luật không trông chờ vào việc model tự giác. Hook chạy trước mọi lần gọi tool, và một hook trả về exit code 2 sẽ chặn lời gọi đó, kể cả khi permission rule cho phép.</p>
   <figure class="diagram">
-    <svg viewBox="0 0 980 300" role="img" aria-label="Mỗi lần gọi tool phải qua PreToolUse hook rồi tới permission rule trước khi chạy; lời gọi bị chặn được trả về cho Claude kèm lý do. Truy cập database phải qua ba lớp: hook guard-sql, MCP server chế độ restricted, và role database chỉ đọc.">
+    <svg viewBox="0 0 980 300" role="img" aria-label="Mỗi lần gọi tool phải qua PreToolUse hook rồi tới permission rule trước khi chạy; lời gọi bị chặn được trả về cho Claude kèm lý do. Truy cập database phải qua ba lớp: hook guard-db, MCP server chế độ read-only, và user MongoDB chỉ đọc.">
       <defs>
         <marker id="a3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker>
       </defs>
@@ -597,7 +597,7 @@ make -C tools/office test                               <span class="c"># Go tes
 
       <rect class="box sys" x="190" y="30" width="230" height="64" rx="6"/>
       <text class="t" x="305" y="54" text-anchor="middle">PreToolUse hooks</text>
-      <text class="s" x="305" y="72" text-anchor="middle">guard-bash · guard-sql</text>
+      <text class="s" x="305" y="72" text-anchor="middle">guard-bash · guard-db</text>
       <text class="s" x="305" y="86" text-anchor="middle">readonly-bash (reviewer)</text>
 
       <rect class="box sys" x="470" y="30" width="200" height="64" rx="6"/>
@@ -630,16 +630,16 @@ make -C tools/office test                               <span class="c"># Go tes
       <text class="t" x="90" y="242" text-anchor="middle">db-reader</text>
       <text class="s" x="90" y="260" text-anchor="middle">duy nhất có mcp__db__*</text>
       <rect class="box sys" x="210" y="216" width="170" height="60" rx="6"/>
-      <text class="t" x="295" y="242" text-anchor="middle">1 · hook guard-sql</text>
-      <text class="s" x="295" y="260" text-anchor="middle">một câu chỉ đọc</text>
+      <text class="t" x="295" y="242" text-anchor="middle">1 · hook guard-db</text>
+      <text class="s" x="295" y="260" text-anchor="middle">tool đọc · không $out</text>
       <rect class="box sys" x="420" y="216" width="180" height="60" rx="6"/>
-      <text class="t" x="510" y="242" text-anchor="middle">2 · postgres-mcp</text>
-      <text class="s" x="510" y="260" text-anchor="middle">--access-mode=restricted</text>
+      <text class="t" x="510" y="242" text-anchor="middle">2 · mongodb-mcp</text>
+      <text class="s" x="510" y="260" text-anchor="middle">--readOnly</text>
       <rect class="box sys" x="640" y="216" width="170" height="60" rx="6"/>
       <text class="t" x="725" y="242" text-anchor="middle">3 · role ai_readonly</text>
-      <text class="s" x="725" y="260" text-anchor="middle">chỉ SELECT · timeout 30s</text>
+      <text class="s" x="725" y="260" text-anchor="middle">chỉ role read</text>
       <rect class="box" x="850" y="216" width="120" height="60" rx="6"/>
-      <text class="t" x="910" y="250" text-anchor="middle">Postgres</text>
+      <text class="t" x="910" y="250" text-anchor="middle">MongoDB</text>
       <line class="wire" x1="170" y1="246" x2="208" y2="246" marker-end="url(#a3)"/>
       <line class="wire" x1="380" y1="246" x2="418" y2="246" marker-end="url(#a3)"/>
       <line class="wire" x1="600" y1="246" x2="638" y2="246" marker-end="url(#a3)"/>
@@ -690,9 +690,9 @@ make -C tools/office test                               <span class="c"># Go tes
   <h3>Những gì hook bắt được mà rule tĩnh bỏ sót</h3>
   <div class="grid-2">
     <div class="card"><h4>guard-bash.sh</h4><p>Tách lệnh theo đúng cách shell hiểu (có tính dấu nháy), và nhìn xuyên qua các wrapper <code>sudo</code>/<code>env</code>/<code>timeout</code>/<code>xargs</code>, đường dẫn tuyệt đối, <code>bash -c '…'</code>, <code>ssh host '…'</code> và heredoc được đưa cho shell. Heredoc chỉ chứa dữ liệu như <code>python3 - &lt;&lt;EOF</code> hay commit message qua <code>-F -</code> không bị coi là lệnh. Hook chặn DB CLI (kể cả qua <code>docker exec</code>, <code>ssh</code>, <code>kubectl</code>), force push (cả <code>+refspec</code>), <code>git clean -f</code>, <code>rm</code> đệ quy trên <code>/</code>, <code>~</code>, <code>*</code> hoặc thư mục cấp một, lệnh ghi lên cluster và hạ tầng, migration nhắm vào prod hay staging, đọc file bí mật, và in biến môi trường. Lệnh nhắc tới biến chứa token (<code>$…_TOKEN</code>, <code>$…_PASSWORD</code>…) cũng bị chặn. Thiếu <code>jq</code> thì nó chặn tất cả.</p></div>
-    <div class="card"><h4>guard-sql.sh</h4><p>Bỏ comment và string literal (kể cả dollar quote), rồi chỉ cho đúng một câu lệnh bắt đầu bằng SELECT, WITH, EXPLAIN hoặc SHOW. Chặn từ khoá ghi và DDL kể cả khi nằm trong CTE, <code>SELECT INTO</code>, <code>FOR UPDATE/SHARE</code>, và các hàm có side effect như <code>pg_terminate_backend</code>, <code>dblink</code>, <code>nextval</code>, <code>pg_sleep</code>, <code>lo_*</code>. Có nghi ngờ là chặn.</p></div>
+    <div class="card"><h4>guard-db.sh</h4><p>Chỉ cho db-reader gọi, và chỉ các tool đọc: <code>find</code>, <code>aggregate</code>, <code>count</code>, <code>explain</code> và các tool xem metadata (collection, schema, index, dung lượng). Chặn mọi tool ghi, <code>connect</code>, <code>export</code>, <code>aggregate-db</code>, <code>mongodb-logs</code>. Chặn stage ghi <code>$out</code>, <code>$merge</code> và JavaScript chạy phía server (<code>$where</code>, <code>$function</code>, <code>$accumulator</code>) ở bất kỳ đâu trong tham số, kể cả pipeline bị gửi dưới dạng chuỗi. Có nghi ngờ là chặn.</p></div>
     <div class="card"><h4>readonly-bash.sh</h4><p>Chỉ áp cho compat-reviewer: chỉ được <code>cd</code>, git chỉ đọc, <code>go build ./...</code>/<code>vet</code>/<code>test</code>/<code>list</code> và các lệnh lọc text sau pipe. Không redirect, không <code>$(…)</code>, không chạy nền, không <code>go test -exec</code>.</p></div>
-    <div class="card"><h4>Đã có test</h4><p><code>make hooks-test</code> chạy 190 case: 65 lệnh shell, 38 tình huống git ghi (kể cả nhánh dùng chung), 19 lời gọi MCP tới GitLab/Jira, 18 câu prompt cho git-intent, 8 câu cho luật một ticket, 26 câu SQL, 12 lệnh của reviewer, và 4 case cho event feed, formatter và hook duyệt quyền. Chạy lại mỗi khi bạn sửa hook.</p></div>
+    <div class="card"><h4>Đã có test</h4><p><code>make hooks-test</code> chạy 193 case: 67 lệnh shell, 38 tình huống git ghi (kể cả nhánh dùng chung), 19 lời gọi MCP tới GitLab/Jira, 18 câu prompt cho git-intent, 8 câu cho luật một ticket, 26 lời gọi MongoDB, 12 lệnh của reviewer, và 5 case cho event feed, formatter và hook duyệt quyền. Chạy lại mỗi khi bạn sửa hook.</p></div>
   </div>
 </section>
 
@@ -773,29 +773,28 @@ tools/office/scripts/replay.sh   <span class="c"># demo: 2 session, đủ 6 agen
   <h2><span class="num">10</span>File và cấu hình</h2>
   <div class="code tree"><pre>CLAUDE.md                      <span class="c">luật của Orchestrator</span>
 .mcp.json                      <span class="c">atlassian · gitlab · db, không chứa secret</span>
-env.example                    <span class="c">mẫu cho .env: token Jira, Confluence, GitLab, DB, proxy</span>
+env.example                    <span class="c">mẫu cho .env: token Jira, Confluence, GitLab, URI MongoDB</span>
 .claude/
   settings.json                <span class="c">model, allow/ask/deny, hooks</span>
   agents/                      <span class="c">6 subagent</span>
   commands/                    <span class="c">ticket · approve · implement · ship · drop · review · map-services</span>
   templates/                   <span class="c">plan.md · review-report.md · jira-comment.md</span>
-  hooks/                       <span class="c">guard-bash · git-intent · ticket-lock · guard-mcp · guard-sql · readonly-bash · format-on-edit · office-emit · permission-relay · repos-context</span>
+  hooks/                       <span class="c">guard-bash · git-intent · ticket-lock · guard-mcp · guard-db · readonly-bash · format-on-edit · office-emit · permission-relay · repos-context</span>
   context/                     <span class="c">repos.md (tự sinh mỗi phiên) · service-map.md</span>
   work/&lt;KEY&gt;/                  <span class="c">file của từng ticket (gitignored)</span>
-scripts/                       <span class="c">mcp-run.sh (đưa token cho MCP server) · db/readonly-role.sql</span>
+scripts/                       <span class="c">mcp-run.sh (đưa token cho MCP server) · db/readonly-user.js</span>
 services/                      <span class="c">copy thư mục project vào đây (chỉ commit .gitkeep)</span>
 documents/&lt;KEY&gt;/              <span class="c">tài liệu .md cho từng ticket (chỉ commit .gitkeep)</span>
 tools/office/                  <span class="c">dashboard: server Go + web React/Three.js (nông trại 3D)</span>
 docs/ai-office-guide.html      <span class="c">trang này</span></pre></div>
   <h3>Biến môi trường khác</h3>
-  <p>Token của các dịch vụ xem ở <a href="#services">mục Kết nối</a>; danh sách đầy đủ có chú thích nằm trong <code>env.example</code>. Các biến không phải secret đặt trong khối <code>"env"</code> của <code>.claude/settings.local.json</code> (riêng bạn) hoặc <code>.claude/settings.json</code> (cả team).</p>
+  <p>Token của các dịch vụ và các biến tuỳ chọn cho <code>.env</code> xem ở <a href="#services">mục Kết nối</a>; <code>env.example</code> chỉ chứa các biến bắt buộc. Các biến không phải secret đặt trong khối <code>"env"</code> của <code>.claude/settings.local.json</code> (riêng bạn) hoặc <code>.claude/settings.json</code> (cả team).</p>
   <div class="table-wrap"><table>
     <thead><tr><th>Biến</th><th>Đặt ở</th><th>Mặc định</th><th>Dùng để</th></tr></thead>
     <tbody>
-      <tr><td><code>AI_READONLY_DATABASE_URI</code></td><td><code>.env</code></td><td><code>ai_readonly</code> local ở 127.0.0.1:5432</td><td>kết nối cho db-reader</td></tr>
+      <tr><td><code>AI_READONLY_MONGODB_URI</code></td><td><code>.env</code></td><td>trống (server <code>db</code> không chạy)</td><td>kết nối MongoDB cho db-reader</td></tr>
       <tr><td><code>CLAUDE_OFFICE_URL</code></td><td><code>settings.local.json</code></td><td><code>http://127.0.0.1:4317/events</code></td><td>nơi nhận event từ hook</td></tr>
       <tr><td><code>CLAUDE_OFFICE_DISABLED</code></td><td><code>settings.local.json</code></td><td></td><td><code>1</code> để tắt việc gửi event</td></tr>
-      <tr><td><code>GUARD_SQL_DIALECT</code></td><td><code>settings.json</code></td><td><code>postgres</code></td><td><code>mysql</code> để dùng quy tắc comment và dấu nháy của MySQL</td></tr>
       <tr><td><code>OFFICE_PORT</code>, <code>OFFICE_WEB_PORT</code></td><td>shell</td><td class="num-col">4317, 5173</td><td>cổng của dashboard (thêm chi tiết trong <code>tools/office/README.md</code>)</td></tr>
     </tbody>
   </table></div>
@@ -805,7 +804,6 @@ docs/ai-office-guide.html      <span class="c">trang này</span></pre></div>
   <h2><span class="num">11</span>Tuỳ chỉnh</h2>
   <ul>
     <li><strong>Tuỳ chỉnh cá nhân</strong> đặt trong <code>.claude/settings.local.json</code> (gitignored), ví dụ tắt một MCP server hay tắt việc gửi event cho dashboard trên máy bạn. Token để trong <code>.env</code>.</li>
-    <li><strong>Dùng MySQL thay Postgres:</strong> thay server <code>db</code> trong <code>.mcp.json</code> nhưng giữ tên <code>db</code>, thêm <code>"env": {"GUARD_SQL_DIALECT": "mysql"}</code> vào <code>.claude/settings.json</code>, tạo một user chỉ có quyền SELECT, và sửa ví dụ che dữ liệu trong <code>db-reader.md</code>.</li>
     <li><strong>Ngôn ngữ:</strong> file luôn ghi bằng tiếng Anh, còn câu trả lời theo ngôn ngữ của bạn; cả hai chỉ là một dòng trong <code>CLAUDE.md</code>.</li>
     <li><strong>Giới hạn số vòng, độ dài báo cáo, luật duyệt</strong> đều viết bằng lời trong <code>CLAUDE.md</code> và các file command.</li>
   </ul>
@@ -821,7 +819,7 @@ docs/ai-office-guide.html      <span class="c">trang này</span></pre></div>
       <tr><td>Claude không chịu commit dù bạn đã đồng ý ở tin trước</td><td>Đúng thiết kế: hãy nói rõ trong chính tin nhắn này, ví dụ "commit giúp tôi" hoặc "commit và push".</td></tr>
       <tr><td>MCP server hiện <em>Pending approval</em></td><td>Trust thư mục khi mở Claude, hoặc chạy <code>claude mcp reset-project-choices</code> rồi mở lại.</td></tr>
       <tr><td><code>/mcp</code> báo <code>atlassian</code> hay <code>gitlab</code> lỗi</td><td>Điền đủ khoá trong <code>.env</code> (thông báo lỗi nói rõ khoá nào đang trống), kiểm tra đã cài <code>uv</code> / <code>npx</code> và proxy, rồi <code>/mcp</code> → kết nối lại.</td></tr>
-      <tr><td>db-reader không kết nối được</td><td>Kiểm tra <code>AI_READONLY_DATABASE_URI</code> trong <code>.env</code> và đã cài <code>uv</code>.</td></tr>
+      <tr><td><code>/mcp</code> báo <code>db</code> lỗi</td><td><code>AI_READONLY_MONGODB_URI</code> trong <code>.env</code> đang trống hoặc sai, hoặc chưa có <code>npx</code> (Node 20.19 trở lên). Không dùng DB thì thêm <code>"disabledMcpjsonServers": ["db"]</code> vào <code>.claude/settings.local.json</code>.</td></tr>
       <tr><td><code>make office</code> báo thiếu Go</td><td>Thêm <code>/usr/local/go/bin</code> vào <code>PATH</code> (cần Go 1.26 trở lên).</td></tr>
       <tr><td><code>/ticket</code> báo đang có ticket khác mở</td><td>Làm xong ticket đó (<code>/implement</code> kết thúc bằng <code>/ship</code>, ship xong là đóng), hoặc đóng nó bằng <code>/drop KEY</code>.</td></tr>
       <tr><td>Hộp hỏi quyền tới gần một phút mới hiện trong terminal</td><td>Đang có tab dashboard mở và nó chờ bạn trả lời ở đó. Trả lời trên dashboard, đóng tab, hoặc đặt <code>CLAUDE_OFFICE_REMOTE_APPROVE=0</code>.</td></tr>

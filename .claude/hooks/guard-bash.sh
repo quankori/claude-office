@@ -127,7 +127,7 @@ case "$(printf '%s' "$CMD" | tr '[:upper:]' '[:lower:]')" in
 esac
 
 # Secrets belong to the MCP servers (scripts/mcp-run.sh), never to a shell command.
-SECRET_VAR=$(printf '%s' "$CMD_CODE" | grep -oE '\$\{?[A-Za-z_]*(TOKEN|SECRET|PASSWORD|PASSWD|API_KEY|APIKEY|PRIVATE_KEY|CREDENTIAL|DATABASE_URI|DATABASE_URL|_DSN)[A-Za-z0-9_]*' | head -n 1)
+SECRET_VAR=$(printf '%s' "$CMD_CODE" | grep -oE '\$\{?[A-Za-z_]*(TOKEN|SECRET|PASSWORD|PASSWD|API_KEY|APIKEY|PRIVATE_KEY|CREDENTIAL|DATABASE_URI|DATABASE_URL|_DSN|MONGODB_URI|MONGO_URI|MONGO_URL|CONNECTION_STRING)[A-Za-z0-9_]*' | head -n 1)
 [ -z "$SECRET_VAR" ] || block "the command reads a secret environment variable ($SECRET_VAR). Tokens are only for the MCP servers"
 
 # ---------------------------------------------------------------- rules

@@ -127,7 +127,7 @@ func ToolState(tool string) State {
 	return StateWorking
 }
 
-// Target summarizes what a tool is working on: file, pattern, command, SQL, issue...
+// Target summarizes what a tool is working on: file, pattern, command, collection, issue...
 func Target(tool string, in map[string]any, cwd string) string {
 	if in == nil {
 		return ""
@@ -136,7 +136,7 @@ func Target(tool string, in map[string]any, cwd string) string {
 	var t string
 	switch {
 	case strings.HasPrefix(tool, "mcp__db__"):
-		t = firstNonEmpty(s("sql"), s("query"), s("object_name"), s("schema_name"))
+		t = strings.Trim(s("database")+"."+s("collection"), ".")
 	case strings.HasPrefix(tool, "mcp__atlassian__"):
 		t = firstNonEmpty(s("issueIdOrKey"), s("issueKey"), s("jql"), s("cql"), s("query"), s("pageId"), s("url"))
 	}

@@ -47,7 +47,7 @@ You are the **Orchestrator** of this workspace. Your job: **coordinate the subag
 - This is enforced: `git-intent.sh` records which git actions the user's current message asks for (`/implement` and `/ship` count as commit + push + MR + ticket comment), `guard-bash.sh` blocks every other git write (and all of them for subagents) and never lets anyone commit on or push to `dev`/`stg`/`sbx`/`prd`, and `settings.json` still asks for confirmation. A block means "ask the user", never "find another way".
 
 ## Data & security
-- Only `db-reader` may call `mcp__db__*`; the `guard-sql.sh` hook blocks every other agent, including the main session, Explore, and general-purpose.
+- Only `db-reader` may call `mcp__db__*`; the `guard-db.sh` hook blocks every other agent, including the main session, Explore, and general-purpose.
 - No DB CLIs, no reading `.env*` / `*.pem` / `*.key`, no printing environment variables, no writes to clusters/infrastructure, no migrations against prod/staging.
 - Jira, Confluence and GitLab are read-only unless the user's current message asks for a write (comment, transition, open an MR, re-run a pipeline) or is `/implement` / `/ship` (MRs and the result comment only). `guard-mcp.sh` enforces this the same way as git writes; subagents never write there, and deleting in Jira/Confluence is always blocked. GitLab runs in `modify` mode (no delete tools).
 - Tokens live in `.env` and are read only by the MCP servers (`scripts/mcp-run.sh`). Never try to read them, print them, or put them in a command.

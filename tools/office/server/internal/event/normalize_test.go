@@ -66,7 +66,7 @@ func TestNormalizeFixtures(t *testing.T) {
 		{name: "mcp__atlassian__*: Jira board", fixture: "pre_atlassian.json",
 			want: expect{AgentKey: lead, Role: "lead", State: event.StateJira, Tool: "mcp__atlassian__getJiraIssue", Target: "ABC-123"}},
 		{name: "mcp__db__*: server rack", fixture: "pre_db.json",
-			want: expect{AgentKey: "sess-1:a2", Role: "db-reader", State: event.StateDB, Tool: "mcp__db__execute_sql", Target: "SELECT status, count(*) FROM orders GROUP BY status LIMIT 20"}},
+			want: expect{AgentKey: "sess-1:a2", Role: "db-reader", State: event.StateDB, Tool: "mcp__db__aggregate", Target: "app.orders"}},
 		{name: "Agent: delegating", fixture: "pre_agent.json",
 			want: expect{AgentKey: lead, Role: "lead", State: event.StateDelegating, Tool: "Agent", Target: "backend-go: Implement BE ABC-123"}},
 		{name: "Other MCP: working", fixture: "pre_other_mcp.json",

@@ -5,7 +5,7 @@
 #
 #   scripts/mcp-run.sh [--map TARGET=SOURCE]... [--need VAR] [--need-any VAR1,VAR2] -- <command> [args...]
 #
-#   --map TARGET=SOURCE   export TARGET from the .env value of SOURCE (e.g. DATABASE_URI=AI_READONLY_DATABASE_URI)
+#   --map TARGET=SOURCE   export TARGET from the .env value of SOURCE (e.g. MDB_MCP_CONNECTION_STRING=AI_READONLY_MONGODB_URI)
 #   --need VAR            fail with a clear message when VAR is empty
 #   --need-any A,B        fail unless at least one of A, B is set
 #

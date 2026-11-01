@@ -22,7 +22,7 @@ func TestStoreRoundTrip(t *testing.T) {
 	evs := []event.Event{
 		{Seq: 1, TS: t0, SessionID: "s1", Project: "demo", AgentKey: "s1:main", Role: "lead", Hook: "SessionStart", State: event.StateIdle},
 		{Seq: 2, TS: t0.Add(time.Second), SessionID: "s1", Project: "demo", AgentKey: "s1:a1", AgentID: "a1", Role: "db-reader",
-			Hook: "PreToolUse", State: event.StateDB, Tool: "mcp__db__execute_sql", Target: "SELECT 1"},
+			Hook: "PreToolUse", State: event.StateDB, Tool: "mcp__db__find", Target: "SELECT 1"},
 		{Seq: 3, TS: t0.Add(2 * time.Second), SessionID: "s1", Project: "demo", AgentKey: "s1:main", Role: "lead",
 			Hook: "UserPromptSubmit", State: event.StateThinking, Command: "ticket", TicketKey: "ABC-1"},
 		{Seq: 4, TS: t0.Add(3 * time.Second), SessionID: "s2", Project: "demo", AgentKey: "s2:main", Role: "lead",
