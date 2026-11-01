@@ -28,6 +28,11 @@ fi
 AGENT=$(printf '%s' "$INPUT" | jq -r '.agent_type // empty' 2>/dev/null)
 SID=$(printf '%s' "$INPUT" | jq -r '.session_id // empty' 2>/dev/null | tr -cd 'A-Za-z0-9_-')
 INTENT_FILE="${CLAUDE_PROJECT_DIR:-$PWD}/.claude/work/.sessions/$SID.git-intent"
+CWD=$(printf '%s' "$INPUT" | jq -r '.cwd // empty' 2>/dev/null)
+[ -n "$CWD" ] || CWD=$PWD
+# Shared branches: never committed on or pushed to from here; changes reach them only through merge requests.
+PROTECTED=" ${GUARD_PROTECTED_BRANCHES:-dev stg sbx prd} "
+SEG_DIR=$CWD # follows `cd` from one command of the line to the next
 
 CMD_SHORT=$(printf '%s' "$CMD" | tr '\n' ' ' | cut -c1-200)
 
@@ -189,6 +194,12 @@ need_intent() { # op description
   has_intent "$1" || block "$2: the user's current message does not ask for it. Stop, list the changed files and a suggested message, and let the user decide. Never chain git writes onto other commands"
 }
 
+is_protected() { case "$PROTECTED" in *" $1 "*) return 0 ;; esac; return 1; }
+
+current_branch() { # dir -> checked-out branch, empty if unknown (not a repo, detached HEAD)
+  [ -n "$1" ] && git -C "$1" symbolic-ref --quiet --short HEAD 2>/dev/null
+}
+
 # Read-only git: allowed for everyone, including subagents.
 git_readonly() { # subcommand args...
   local sub=$1 a npos=0 listing=0
@@ -219,14 +230,21 @@ git_readonly() { # subcommand args...
 }
 
 check_git() {
-  local a sub
+  local a sub dir=$SEG_DIR branch remote="" dst refs=0 want=""
   while [ $# -gt 0 ]; do
     case "$1" in
       -c)
         case "${2:-}" in alias.* | core.hookspath* | core.hooksPath*) block "git -c ${2:-} (aliases and hook overrides can hide git writes)" ;; esac
         [ $# -gt 1 ] && shift
         shift ;;
-      -C | --git-dir | --work-tree | --namespace | --config-env | --exec-path)
+      -C)
+        case "${2:-}" in
+          /*) dir=$2 ;;
+          *) [ -n "$dir" ] && dir="$dir/${2:-}" ;;
+        esac
+        [ $# -gt 1 ] && shift
+        shift ;;
+      --git-dir | --work-tree | --namespace | --config-env | --exec-path)
         [ $# -gt 1 ] && shift
         shift ;;
       -*) shift ;;
@@ -265,23 +283,42 @@ check_git() {
   fi
 
   case "$sub" in
-    commit)
+    commit | am)
       for a in "$@"; do
         case "$a" in
           --no-verify | -n) block "git commit $a skips the repo's hooks; ask the user" ;;
           --amend) need_intent amend "git commit --amend" ;;
         esac
       done
-      need_intent commit "git commit" ;;
-    am) need_intent commit "git am" ;;
+      branch=$(current_branch "$dir")
+      is_protected "$branch" && block "git $sub on branch '$branch': shared branches (${PROTECTED# }) only change through merge requests. Work on the feature branch"
+      need_intent commit "git $sub" ;;
     push)
+      branch=$(current_branch "$dir")
       for a in "$@"; do
+        if [ -n "$want" ]; then want=""; continue; fi
         case "$a" in
           --no-verify) block "git push --no-verify skips the repo's hooks; ask the user" ;;
-          --delete | -d | :*) need_intent branch "git push $a (deletes a remote branch)" ;;
-          main | master | *:main | *:master) has_intent push-main || block "git push to $a: push to main/master only when the user names that branch" ;;
+          --delete | -d) need_intent branch "git push $a (deletes a remote branch)" ;;
+          --all | --branches) block "git push $a pushes every local branch; push the one feature branch by name" ;;
+          -o | --push-option | --repo | --receive-pack | --exec) want=1 ;;
+          -*) ;;
+          *)
+            if [ -z "$remote" ]; then remote=$a; continue; fi
+            refs=$((refs + 1))
+            case "$a" in :*) need_intent branch "git push $a (deletes a remote branch)" ;; esac
+            dst=${a#+}
+            dst=${dst#*:}
+            dst=${dst#refs/heads/}
+            [ "$dst" = HEAD ] && dst=$branch
+            is_protected "$dst" && block "git push to '$dst': shared branches (${PROTECTED# }) only change through merge requests"
+            case "$dst" in main | master) has_intent push-main || block "git push to $dst: push to main/master only when the user names that branch" ;; esac ;;
         esac
       done
+      if [ "$refs" = 0 ]; then # no refspec: pushes the checked-out branch
+        is_protected "$branch" && block "git push from branch '$branch': shared branches (${PROTECTED# }) only change through merge requests"
+        case "$branch" in main | master) has_intent push-main || block "git push from $branch: push to main/master only when the user names that branch" ;; esac
+      fi
       need_intent push "git push" ;;
     pull | merge | rebase | reset | revert | cherry-pick | stash | restore | tag)
       need_intent "$sub" "git $sub" ;;
@@ -311,7 +348,8 @@ check_gh() {
   case "$area" in
     pr)
       case "$action" in
-        create | merge | close | reopen | edit | ready | comment | review) need_intent pr "gh pr $action" ;;
+        merge) need_intent merge "gh pr merge" ;;
+        create | close | reopen | edit | ready | comment | review) need_intent pr "gh pr $action" ;;
       esac ;;
     release)
       case "$action" in
@@ -432,6 +470,18 @@ check_segment() {
   c=${c#\\}
   shift
 
+  if [ "$c" = cd ]; then
+    while [ $# -gt 0 ]; do case "$1" in -?*) shift ;; *) break ;; esac; done
+    case "${1:-}" in
+      '' | '~') SEG_DIR=$HOME ;;
+      '~/'*) SEG_DIR="$HOME/${1#'~/'}" ;;
+      /*) SEG_DIR=$1 ;;
+      -) SEG_DIR="" ;;
+      *) [ -n "$SEG_DIR" ] && SEG_DIR="$SEG_DIR/$1" ;;
+    esac
+    return 0
+  fi
+
   # 1. DB CLIs (also through ssh/docker/kubectl/bash/find)
   is_db_cli "$c" && block "no DB CLIs ($c). For numbers, ask the db-reader subagent."
   case "$c" in
@@ -509,6 +559,7 @@ check_segment() {
 
 run_checks() {
   local seg
+  SEG_DIR=$CWD
   while IFS= read -r seg; do
     check_segment "$seg"
   done <<EOF

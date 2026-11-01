@@ -3,7 +3,7 @@
 Status: WAITING_APPROVAL
 Ticket: {{Jira link}}
 Author: ticket-analyst · {{YYYY-MM-DD}}
-Sources: .claude/work/{{KEY}}/ticket.md{{, data-answers.md}}
+Sources: .claude/work/{{KEY}}/ticket.md{{, documents/KEY/<file>.md ...}}{{, data-answers.md}}
 
 ## 1. Summary
 <!-- 3–5 lines: the problem, the chosen option, the scope (repos; migrations/events or not). -->

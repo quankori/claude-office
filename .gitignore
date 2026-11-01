@@ -2,6 +2,10 @@
 /services/*
 !/services/.gitkeep
 
+# Per-ticket documents you add for Claude: documents/<KEY>/*.md. Only the placeholder is committed.
+/documents/*
+!/documents/.gitkeep
+
 # Generated at every session start
 .claude/context/repos.md
 

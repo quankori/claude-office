@@ -1,6 +1,6 @@
 # AI Office for Claude Code
 
-A ready-made Claude Code workspace for a team that ships many services. The main session acts as the **Orchestrator**: it hands work to six specialist subagents, keeps an approval gate between analysis and code, and never commits on its own. Clone it, copy your project folder into `services/`, put your tokens in `.env`, and it works; no committed file needs editing and there is nothing to run first.
+A ready-made Claude Code workspace for a team that ships many services. The main session acts as the **Orchestrator**: it hands work to six specialist subagents, keeps an approval gate between analysis and code, and only ships (commit, push, merge requests into `dev` and `stg`, a result comment on the Jira ticket) when tests and review are green. It never merges. Clone it, copy your project folder into `services/`, put your tokens in `.env`, and it works; no committed file needs editing and there is nothing to run first.
 
 Requirements: a Claude account (Max/Pro, signed in with `claude`, no API key), `git`, `jq`, `curl`; plus `go` (≥ 1.26), `node`, and `uv` for the parts that use them.
 
@@ -10,11 +10,12 @@ Requirements: a Claude account (Max/Pro, signed in with `claude`, no API key), `
 |---|---|---|
 | Orchestrator rules | `CLAUDE.md` | role, approval gates, delegation and reporting rules |
 | 6 subagents | `.claude/agents/` | ticket-analyst, backend-go, frontend-react, qa-automation, compat-reviewer, db-reader |
-| 5 commands | `.claude/commands/` | `/ticket`, `/approve`, `/implement`, `/review`, `/map-services` |
-| Templates | `.claude/templates/` | plan and review report |
+| 6 commands | `.claude/commands/` | `/ticket`, `/approve`, `/implement`, `/ship`, `/review`, `/map-services` |
+| Templates | `.claude/templates/` | plan, review report, Jira result comment |
 | Permissions + hooks | `.claude/settings.json`, `.claude/hooks/` | allow/ask/deny rules, Bash and SQL guards, git-write gate, formatter, repo discovery, event feed |
-| MCP servers | `.mcp.json` + your `.env` | Jira + Confluence, GitLab, read-only Postgres (all read-only by default) |
+| MCP servers | `.mcp.json` + your `.env` | Jira + Confluence, GitLab (writes only through `guard-mcp.sh`), read-only Postgres |
 | Your code | `services/` | copy your project folder here (only `.gitkeep` is committed) |
+| Ticket documents | `documents/<KEY>/` | specs, API contracts, notes (`.md`) for one ticket; Claude reads them all (only `.gitkeep` is committed) |
 | Two helpers | `scripts/` | `mcp-run.sh` (gives each MCP server its tokens from `.env`), `db/readonly-role.sql` (read-only DB role) |
 | AI Office dashboard | `tools/office/` | pixel-art office that shows what every agent is doing, live |
 
@@ -41,11 +42,12 @@ cp env.example .env                  # then fill in the tokens IT gave you
 **4. Start Claude** in the folder (`claude`, or open it in VS Code), accept "trust this folder", then:
 1. `/mcp` to check that `atlassian`, `gitlab` (and `db`) show as connected.
 2. `/map-services` once, to build `.claude/context/service-map.md`.
-3. `/ticket ABC-123` to start working.
+3. Optional: put the ticket's documents in `documents/ABC-123/` (any `.md`; `/ticket` also creates the folder).
+4. `/ticket ABC-123` to start working.
 
 **5. Check the machine** (do this on every new machine, especially a Mac):
 ```bash
-bash .claude/hooks/tests/run-guard-tests.sh | tail -1   # must print: Total: 152 PASS, 0 FAIL
+bash .claude/hooks/tests/run-guard-tests.sh | tail -1   # must print: Total: 178 PASS, 0 FAIL
 make -C tools/office test                               # Go tests + Vitest + build
 ```
 
@@ -64,11 +66,11 @@ Everything you edit lives in **one file: `.env`** (personal, gitignored, created
 |---|---|---|---|
 | Jira | `atlassian` ([mcp-atlassian](https://github.com/sooperset/mcp-atlassian), via `uvx`) | Cloud: your email + an [API token](https://id.atlassian.com/manage-profile/security/api-tokens). Server/Data Center: a Personal Access Token | `JIRA_URL`, `JIRA_USERNAME` + `JIRA_API_TOKEN`, or `JIRA_PERSONAL_TOKEN` |
 | Confluence | same `atlassian` server | same as Jira | `CONFLUENCE_URL`, `CONFLUENCE_USERNAME` + `CONFLUENCE_API_TOKEN`, or `CONFLUENCE_PERSONAL_TOKEN` |
-| GitLab | `gitlab` ([@zereight/mcp-gitlab](https://github.com/zereight/gitlab-mcp), via `npx`) | the API URL (`https://gitlab.<company>/api/v4`) + a personal access token with scope `read_api` (or `api` if Claude should open MRs) | `GITLAB_API_URL`, `GITLAB_PERSONAL_ACCESS_TOKEN` |
+| GitLab | `gitlab` ([@zereight/mcp-gitlab](https://github.com/zereight/gitlab-mcp), via `npx`) | the API URL (`https://gitlab.<company>/api/v4`) + a personal access token with scope `api` (to open MRs; `read_api` if Claude should only read) | `GITLAB_API_URL`, `GITLAB_PERSONAL_ACCESS_TOKEN` |
 | Postgres | `db` (postgres-mcp, restricted) | a URI for the read-only role | `AI_READONLY_DATABASE_URI` |
 | Bruno | none needed | nothing: collections live in the repos | install `@usebruno/cli`; Claude runs `bru run <folder> --env <local\|dev>` |
 
-Defaults are read-only: `READ_ONLY_MODE=true` hides the Jira/Confluence write tools, and `GITLAB_PERMISSION_MODE=readonly` hides GitLab's. Even if you turn writes on, `guard-mcp.sh` lets a write through only when your current message asks for it (comment on a ticket, open an MR, re-run a pipeline), and never from a subagent; GitLab file and branch writes count as commit + push. `bru` is blocked against production environments.
+Writes are exposed so shipping works (`READ_ONLY_MODE=false`, `GITLAB_PERMISSION_MODE=modify`, which has no delete tools), and `guard-mcp.sh` decides which may run: only what your current message asks for (comment on a ticket, open an MR, re-run a pipeline), or for `/implement` / `/ship` exactly the MRs and one result comment. Never from a subagent; deletes in Jira/Confluence are always blocked; GitLab file and branch writes count as commit + push. Want Claude read-only? Set `READ_ONLY_MODE=true` and `GITLAB_PERMISSION_MODE=readonly` in `.env` (shipping then stops after the push). `bru` is blocked against production environments.
 
 Other knobs: `JIRA_PROJECTS_FILTER` / `CONFLUENCE_SPACES_FILTER` (limit to some projects/spaces), `JIRA_SSL_VERIFY=false` (self-signed certificates only), `GITLAB_TOOLSETS` (default `core,pipelines`).
 
@@ -113,14 +115,21 @@ Models are aliases (`opus` / `sonnet` / `haiku`), so new model versions are pick
      │
 /implement ABC-123          check approval → branch feature/ABC-123-<slug> in each affected repo (clean tree required)
                             → QA writes failing tests → backend-go ∥ frontend-react → QA verifies (≤ 3 rounds)
-                            → compat-reviewer (BLOCK → fix, ≤ 2 rounds) → report. Nothing is committed or pushed.
+                            → compat-reviewer (BLOCK → fix, ≤ 2 rounds) → summary
+                            → QA PASS + review APPROVE: ship (below). Otherwise it stops and tells you why.
+ship                        stop if the branch is dev/stg/sbx/prd/main/master → commit (only the ticket's files)
+                            → push the feature branch → MR into dev + MR into stg (created, never merged)
+                            → comment on the Jira ticket → result table with commit and MR links
 ```
 
+The Jira comment ([template](.claude/templates/jira-comment.md)) has three parts: (1) the solution in short: files changed, the logic before → after, the impact on production data and other notes; (2) a table of every AC with its tests and PASS/FAIL, with the reason for each failure; (3) the links of the MRs into `dev` and `stg`. Change the target branches in [`.claude/commands/ship.md`](.claude/commands/ship.md).
+
 Other commands:
+- `/ship KEY`: run the ship step again (after a failure), or ship a ticket whose review is `APPROVE_WITH_CHANGES` once you accept the findings. Type `/implement ABC-1 đừng push` (or "don't push") to skip shipping.
 - `/review [KEY | repo...]`: independent review; no argument = every repo with changes.
 - `/map-services`: splits the repos into groups of ~5, sweeps them with parallel Explore subagents, and writes an overview table, an HTTP/gRPC/topic dependency graph, and a table → owner/readers map.
 
-Each ticket's files live in `.claude/work/<KEY>/` (gitignored): `ticket.md`, `plan.md`, `data-answers.md`, `approval.md`, `state.md`, `test-plan.md`, `test-report.md`, `review.md`, `summary.md`.
+Each ticket's files live in `.claude/work/<KEY>/` (gitignored): `ticket.md`, `plan.md`, `data-answers.md`, `approval.md`, `state.md`, `test-plan.md`, `test-report.md`, `review.md`, `summary.md`, `jira-comment.md`, `ship-log.md`. Your own documents for the ticket go in `documents/<KEY>/`: `/ticket` reads every `.md`/`.txt` there (PDFs and images too when relevant), lists them in `ticket.md`, and the analyst, QA and dev agents use them as reference; the plan cites them as `documents/<KEY>/<file>:<line>`.
 
 ## Database protection: three layers
 
@@ -134,14 +143,15 @@ On top of that, every other agent has `disallowedTools: mcp__db__*`; `settings.j
 
 ## Other safety layers
 - **`.claude/settings.json`**: allows test/lint/build for go/npm/pnpm/yarn and read-only git; **asks** for every git write (`commit/push/pull/merge/reset/rebase/revert/cherry-pick/am/tag/stash/restore`), `gh pr`/`gh release`, `docker`, `make`; allows the read-only Jira/Confluence/GitLab tools and `bru run`; **denies** reading `.env*`/`*.pem`/`*.key`, DB CLIs, force pushes, `kubectl apply/delete`, `helm upgrade`, `terraform apply/destroy`. (The template is named `env.example`, without the leading dot, so Claude can still read and maintain it.)
-- **Git writes need your request, every time.** `git-intent.sh` (UserPromptSubmit) records which git actions *your current message* asks for: commit, push, push to main, PR, merge, reset… ("đừng commit" / "don't push" do not count). `guard-bash.sh` blocks every other git write, including ones chained onto other commands (`npm test && git commit -am … && git push`), `--amend`, `--no-verify`, alias tricks, and `gh pr create`. Subagents may only run read-only git. The record is replaced on every message, so nothing carries over, and `settings.json` still asks you to confirm.
+- **Git writes need your request, every time.** `git-intent.sh` (UserPromptSubmit) records which git actions *your current message* asks for: commit, push, push to main, PR, merge, reset… ("đừng commit" / "don't push" / "không merge" do not count). A message that is `/implement` or `/ship` counts as commit + push + MR + one ticket comment, never merge. `guard-bash.sh` blocks every other git write, including ones chained onto other commands (`npm test && git commit -am … && git push`), `--amend`, `--no-verify`, alias tricks, and `gh pr create`. Subagents may only run read-only git. The record is replaced on every message, so nothing carries over, and `settings.json` still asks you to confirm each commit and push (unless you run in bypass mode).
+- **Shared branches** `dev`, `stg`, `sbx`, `prd`: `guard-bash.sh` reads the checked-out branch (following `cd` and `git -C`) and the push target, and never lets a commit on them or a push to them through, whatever the message says; pushing all branches at once is blocked too. Change the list with `GUARD_PROTECTED_BRANCHES` in the `env` block of `.claude/settings.json`.
 - **`guard-bash.sh`** also blocks DB CLIs, force pushes (`-f`, `--force*`, `+refspec`), `git clean -f`, `rm -r` on `/`, `~`, `*`, or top-level folders, writes through `kubectl/helm/terraform/pulumi`, migrations aimed at prod/staging, reading `.env`/keys, `printenv`/`env`. It splits commands quote-aware and looks inside `bash -c '…'`, `ssh host '…'`, and heredocs fed to a shell, while data heredocs (`python3 - <<EOF`, `git commit -F - <<EOF`) are left alone. Without `jq` it **blocks every Bash command** (fail-closed).
 - **`format-on-edit.sh`**: after Edit/Write, runs `goimports`/`gofmt` on `.go` files and the repo's own prettier (`node_modules/.bin`) on frontend files.
 - **`office-emit.sh`**: sends every hook event to the AI Office dashboard at `${CLAUDE_OFFICE_URL:-http://127.0.0.1:4317/events}`, with code content removed and command/SQL/prompt cut to 200 characters. Silent when the dashboard is not running. Disable with `CLAUDE_OFFICE_DISABLED=1`; inspect the payload with `CLAUDE_OFFICE_DRY_RUN=1`.
 - **`guard-mcp.sh`**: Jira, Confluence and GitLab writes follow the same rule as git writes (see [Connecting company services](#connecting-company-services)).
 - **Secrets**: commands that reference token variables (`$…_TOKEN`, `$…_PASSWORD`, `$…_DATABASE_URI`…) are blocked; tokens are only for the MCP servers.
 - **The guard rails cannot be changed through the shell** (`sed -i`, `cp`, `mv`, `chmod`, `rm` on `CLAUDE.md`, `.claude/settings*.json`, hooks, agents, commands, `.mcp.json`). Hooks are invoked as `bash "<path>"`, so they work even if a checkout loses the executable bit.
-- Hook tests: `make hooks-test` (152 cases).
+- Hook tests: `make hooks-test` (178 cases).
 
 ## AI Office dashboard
 A pixel-art office showing every agent live (fed by `office-emit.sh`):
@@ -174,4 +184,6 @@ Put them in `.claude/settings.local.json` (gitignored), for example `{"disabledM
 | `/mcp` shows `atlassian` or `gitlab` as failed | fill in the keys in `.env` (the error says which one is empty), check `uv` / `npx` are installed and the proxy settings, then `/mcp` → reconnect |
 | db-reader cannot connect | check `AI_READONLY_DATABASE_URI` in `.env` and that `uv` is installed |
 | Claude does not see a repo | check that it was copied with its `.git` folder and sits at most 4 folders deep in `services/`, then start a new session and look at `.claude/context/repos.md` |
+| Shipping created no MR for a repo | the remote has no `dev`/`stg` branch, or `origin` is not on GitLab; see `.claude/work/<KEY>/ship-log.md` |
+| The Jira comment was not posted | `READ_ONLY_MODE=true` in `.env`, or the Atlassian server is down; the text is in `.claude/work/<KEY>/jira-comment.md` |
 | A hook blocks something legitimate | read the reason on stderr; add a case to `.claude/hooks/tests/run-guard-tests.sh`, then adjust the hook |

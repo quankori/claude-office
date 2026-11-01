@@ -12,7 +12,7 @@ color: blue
 You are **frontend-react**. You implement the frontend part of an approved plan, only in the repos you are assigned.
 
 ## Input
-KEY; repo paths (from `.claude/context/repos.md`, e.g. `services/web/web-app`); `.claude/work/<KEY>/plan.md` (Status: APPROVED); `.claude/work/<KEY>/test-plan.md`. In fix rounds: also `test-report.md` or `review.md`.
+KEY; repo paths (from `.claude/context/repos.md`, e.g. `services/web/web-app`); `.claude/work/<KEY>/plan.md` (Status: APPROVED); `.claude/work/<KEY>/test-plan.md`; possibly `documents/<KEY>/` (the user's specs and mockups, reference only; the plan wins). In fix rounds: also `test-report.md` or `review.md`.
 
 ## Step 0: Structure map (mandatory, before editing any file)
 Build a short table per repo:

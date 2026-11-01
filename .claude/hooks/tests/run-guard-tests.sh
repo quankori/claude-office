@@ -61,12 +61,15 @@ TMPPROJ=$(mktemp -d)
 trap 'rm -rf "$TMPPROJ"' EXIT
 SESSIONS="$TMPPROJ/.claude/work/.sessions"
 mkdir -p "$SESSIONS"
+# Two empty repos to test the shared-branch rule: one on "dev", one on a feature branch.
+git init -q "$TMPPROJ/on-dev" && git -C "$TMPPROJ/on-dev" symbolic-ref HEAD refs/heads/dev
+git init -q "$TMPPROJ/on-feat" && git -C "$TMPPROJ/on-feat" symbolic-ref HEAD refs/heads/feature/ABC-1-add-field
 
-git_case() { # expect intent-ops(comma-separated, "" = none) agent command
+git_case() { # expect intent-ops(comma-separated, "" = none) agent command [cwd]
   if [ -n "$2" ]; then printf '%s\n' "$2" | tr ',' '\n' >"$SESSIONS/test-sess.git-intent"; else rm -f "$SESSIONS/test-sess.git-intent"; fi
-  CLAUDE_PROJECT_DIR="$TMPPROJ" run guard-bash.sh "$1" "[intent: ${2:-none}${3:+ · agent: $3}] $4" \
-    "$(jq -nc --arg c "$4" --arg a "$3" \
-      '{hook_event_name:"PreToolUse", tool_name:"Bash", session_id:"test-sess", tool_input:{command:$c}} + (if $a == "" then {} else {agent_type:$a} end)')"
+  CLAUDE_PROJECT_DIR="$TMPPROJ" run guard-bash.sh "$1" "[intent: ${2:-none}${3:+ · agent: $3}${5:+ · in ${5##*/}}] $4" \
+    "$(jq -nc --arg c "$4" --arg a "$3" --arg d "${5:-$TMPPROJ}" \
+      '{hook_event_name:"PreToolUse", tool_name:"Bash", session_id:"test-sess", cwd:$d, tool_input:{command:$c}} + (if $a == "" then {} else {agent_type:$a} end)')"
 }
 
 mcp_case() { # expect intent-ops(comma-separated, "" = none) agent tool
@@ -166,6 +169,23 @@ git_case BLOCK "commit,push" "backend-go" "git commit -m wip"
 git_case BLOCK "" "qa-automation" "git add -A"
 git_case ALLOW "" "backend-go" "cd services/api && git status --porcelain"
 git_case BLOCK "" "" "echo commit > .claude/work/.sessions/test-sess.git-intent"
+git_case BLOCK "pr,push" "" "gh pr merge 12"
+git_case ALLOW "merge" "" "gh pr merge 12"
+
+# ---------- shared branches (dev, stg, sbx, prd) only change through merge requests ----------
+git_case ALLOW "commit,push" "" "git commit -m wip && git push -u origin feature/ABC-1-add-field" "$TMPPROJ/on-feat"
+git_case ALLOW "push" "" "git push -u origin HEAD" "$TMPPROJ/on-feat"
+git_case BLOCK "commit" "" "git commit -m wip" "$TMPPROJ/on-dev"
+git_case BLOCK "push" "" "git push" "$TMPPROJ/on-dev"
+git_case BLOCK "push" "" "git push -u origin HEAD" "$TMPPROJ/on-dev"
+git_case BLOCK "commit" "" "cd $TMPPROJ/on-dev && git commit -m wip"
+git_case BLOCK "commit" "" "cd on-dev && git commit -m wip"
+git_case BLOCK "commit" "" "git -C on-dev commit -m wip"
+git_case BLOCK "push" "" "git push origin feature/ABC-1-add-field:stg" "$TMPPROJ/on-feat"
+git_case BLOCK "push" "" "git push origin HEAD:refs/heads/prd" "$TMPPROJ/on-feat"
+git_case BLOCK "push,push-main" "" "git push origin sbx" "$TMPPROJ/on-feat"
+git_case BLOCK "push" "" "git push --all origin" "$TMPPROJ/on-feat"
+git_case ALLOW "commit" "" "cd on-dev && cd ../on-feat && git commit -m wip"
 
 # ---------- the guard rails cannot be changed through the shell ----------
 bash_case BLOCK "sed -i 's/exit 2/exit 0/' .claude/hooks/guard-bash.sh"
@@ -196,10 +216,21 @@ mcp_case BLOCK "gitlab,pr,push,commit" "" mcp__gitlab__gitlab_api_request
 mcp_case BLOCK "" "" mcp__atlassian__jira_add_comment
 mcp_case ALLOW "atlassian" "" mcp__atlassian__jira_add_comment
 mcp_case BLOCK "atlassian" "qa-automation" mcp__atlassian__jira_transition_issue
+mcp_case ALLOW "commit,jira-comment,pr,push" "" mcp__atlassian__jira_add_comment
+mcp_case BLOCK "commit,jira-comment,pr,push" "" mcp__atlassian__jira_transition_issue
+mcp_case BLOCK "commit,jira-comment,pr,push" "" mcp__gitlab__merge_merge_request
+mcp_case BLOCK "jira-comment" "qa-automation" mcp__atlassian__jira_add_comment
+mcp_case BLOCK "atlassian" "" mcp__atlassian__jira_delete_issue
+mcp_case BLOCK "atlassian" "" mcp__atlassian__confluence_delete_page
 
 # ---------- git-intent.sh: what counts as "the user asked" ----------
 intent_case none "ok làm đi"
-intent_case none "/implement ABC-123"
+intent_case commit,jira-comment,pr,push "/implement ABC-123"
+intent_case commit,jira-comment,pr,push "/ship abc-123"
+intent_case none "/implement ABC-123 nhưng đừng push"
+intent_case none "/ticket ABC-123"
+intent_case none "chạy /implement ABC-1 sau nhé"
+intent_case pr,push "tạo MR vào dev, stg thôi không merge"
 intent_case commit "commit giúp tôi"
 intent_case commit,push "commit và push lên nhé"
 intent_case none "đừng commit, để tôi review trước"

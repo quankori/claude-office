@@ -9,7 +9,7 @@
         "--", "uvx", "mcp-atlassian"
       ],
       "env": {
-        "READ_ONLY_MODE": "true",
+        "READ_ONLY_MODE": "false",
         "JIRA_SSL_VERIFY": "true",
         "CONFLUENCE_SSL_VERIFY": "true"
       }
@@ -24,7 +24,7 @@
       ],
       "env": {
         "GITLAB_API_URL": "https://gitlab.com/api/v4",
-        "GITLAB_PERMISSION_MODE": "readonly",
+        "GITLAB_PERMISSION_MODE": "modify",
         "GITLAB_TOOLSETS": "core,pipelines"
       }
     },

@@ -1,5 +1,5 @@
 ---
-description: Execute an approved plan - create branches, QA writes tests first, backend-go and frontend-react in parallel, QA verifies, compat review. No commit/push.
+description: Execute an approved plan - create branches, QA writes tests first, backend-go and frontend-react in parallel, QA verifies, compat review; when everything is green, ship it (commit, push, MRs into dev and stg, Jira comment). Never merges.
 argument-hint: <JIRA-KEY>
 disable-model-invocation: true
 ---
@@ -21,10 +21,10 @@ For every **git repo** involved (each one once, even if several affected paths l
 4. Write `.claude/work/<KEY>/state.md`: table `Git repo | Mode | Default branch | Base SHA (git rev-parse HEAD after branching) | Branch | Affected paths | Agent(s)`.
 
 ## 3. QA writes tests first
-Call `qa-automation` with `mode=write`, KEY, the affected paths, and the plan path. Expected: new tests FAIL (or do not compile yet) and `test-plan.md` exists. If they PASS from the start, note it and ask QA why (AC already met, or a wrong test) before going on.
+Call `qa-automation` with `mode=write`, KEY, the affected paths, the plan path, and `documents/<KEY>/` if it has files (reference only; the plan wins). Expected: new tests FAIL (or do not compile yet) and `test-plan.md` exists. If they PASS from the start, note it and ask QA why (AC already met, or a wrong test) before going on.
 
 ## 4. Dev in parallel
-Call `backend-go` (for go paths) and `frontend-react` (for fe paths) **in the same message** so they run in parallel; only call the agent(s) that have work. Prompt for each: KEY, assigned repo paths, `plan.md`, `test-plan.md`, a reminder not to touch QA's test files and not to commit.
+Call `backend-go` (for go paths) and `frontend-react` (for fe paths) **in the same message** so they run in parallel; only call the agent(s) that have work. Prompt for each: KEY, assigned repo paths, `plan.md`, `test-plan.md`, `documents/<KEY>/` if it has files (reference only; the plan wins), a reminder not to touch QA's test files and not to commit.
 
 ## 5. QA verify (at most 3 fix rounds)
 1. Call `qa-automation` with `mode=verify` → `test-report.md`.
@@ -34,23 +34,21 @@ Call `backend-go` (for go paths) and `frontend-react` (for fe paths) **in the sa
    - `TEST_BUG` → QA fixes it in the next verify, with a reason.
    - `ENV` → no loop; put it in the report for the user.
    - `FLAKY` → rerun once in the next verify.
-4. Still failing after 3 rounds → stop looping, go to step 7, say so clearly.
+4. Still failing after 3 rounds → stop looping, go to step 7, say so clearly (no shipping).
 
 ## 6. Compat review (at most 2 fix rounds)
 1. Call `compat-reviewer` with KEY, the repo paths, `plan.md`, `state.md`, `test-report.md`. Write its output to `.claude/work/<KEY>/review.md`.
 2. `VERDICT: BLOCK` → send the BLOCKER (and MAJOR) findings to the owner agents → QA verifies again → review again. At most 2 rounds; still BLOCK → stop and report.
-3. `APPROVE_WITH_CHANGES` → do not loop on your own; list the MAJOR findings in the report for the user to decide.
+3. `APPROVE_WITH_CHANGES` → do not loop on your own; list the MAJOR findings in the report for the user to decide (they can accept them with `/ship <KEY>`).
 
-## 7. Report
-Write `.claude/work/<KEY>/summary.md`, then report to the user (≤ 30 lines):
-- Per git repo: branch and `git diff --stat` (including new untracked files).
-- AC → PASS/FAIL table.
-- QA result and number of fix rounds; review verdict and open findings.
-- Deploy order (from the plan, updated by the review) and manual steps (migrations, config, flags).
-- A suggested commit message per git repo: `feat(<KEY>): <short description>`.
-- Closing line: "Nothing committed or pushed. Tell me when you want to commit."
+## 7. Summary
+Write `.claude/work/<KEY>/summary.md`: per git repo the branch and `git diff --stat` (including new untracked files); AC → PASS/FAIL table; QA result and number of fix rounds; review verdict and open findings; deploy order (from the plan, updated by the review) and manual steps (migrations, config, flags).
+
+## 8. Ship, only when everything is green
+- `QA_RESULT: PASS` **and** `VERDICT: APPROVE` → follow every step of `.claude/commands/ship.md` for this KEY now (commit, push, MRs into `dev` and `stg`, Jira comment), then give its report together with the summary (≤ 30 lines in total).
+- Anything else (QA failed or out of rounds, `BLOCK`, `APPROVE_WITH_CHANGES`, an `ENV` problem, or the git-intent line for this message does not list `commit`, `push`, `pr`) → do not ship. Report the summary (≤ 30 lines) and close with: "Not shipped: <reason>. Fix it, or run `/ship <KEY>` to ship as is."
 
 ## Constraints
-- **No git writes beyond creating the ticket branch.** Never commit, push, open a PR, merge, rebase, reset, stash, or restore, and never chain them after a green test run. If the user later asks to commit or push, follow `CLAUDE.md` → "Git writes" for that one request.
+- **Git writes only as described in `ship.md`**: commit and push of the ticket branch, MRs into the target branches. Never merge, rebase, reset, stash, restore, or force-push, never commit on or push to `dev`/`stg`/`sbx`/`prd`/`main`/`master`, and never ship from a fix round that is still red.
 - If the plan needs a scope change mid-way (new repo, different option, new migration), stop, tell the user, and wait for re-approval.
 - If a hook blocks a command, do not work around it; put it in the report.

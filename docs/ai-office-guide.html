@@ -260,14 +260,14 @@ footer { grid-column: 1 / -1; border-top: 1px solid var(--line); padding-top: 16
 <header class="masthead">
   <div class="kicker">WORKSPACE CHO CLAUDE CODE · CLAUDE.md + .claude/ + tools/office</div>
   <h1>AI Office cho Claude Code</h1>
-  <p class="lede">Một workspace biến ticket Jira thành thay đổi đã được test và review trên nhiều repo. Claude lập plan trước, chờ bạn duyệt, viết test trước khi viết code, tự review diff về độ an toàn khi deploy, và không bao giờ tự ý commit.</p>
+  <p class="lede">Một workspace biến ticket Jira thành thay đổi đã được test và review trên nhiều repo. Claude lập plan trước, chờ bạn duyệt, viết test trước khi viết code, tự review diff về độ an toàn khi deploy. Chỉ khi test và review đều xanh, Claude mới commit, push, mở MR vào <code>dev</code> và <code>stg</code> rồi comment kết quả vào ticket. Không bao giờ merge.</p>
   <ul class="facts">
     <li><strong>6</strong> subagent chuyên trách</li>
-    <li><strong>5</strong> lệnh slash</li>
+    <li><strong>6</strong> lệnh slash</li>
     <li><strong>1</strong> cổng duyệt do bạn nắm</li>
     <li><strong>3</strong> lớp bảo vệ database độc lập</li>
-    <li><strong>152</strong> test cho hook</li>
-    <li>không có lệnh git ghi nào bạn chưa yêu cầu</li>
+    <li><strong>178</strong> test cho hook</li>
+    <li>không bao giờ merge, không đụng vào dev/stg/sbx/prd</li>
     <li>multi-repo hoặc monorepo</li>
     <li>dashboard pixel-art realtime</li>
   </ul>
@@ -331,13 +331,13 @@ cp env.example .env</pre></div>
       <div class="code"><pre>claude</pre></div>
     </div></li>
     <li><div>
-      <p>Tạo bản đồ service một lần, rồi bắt đầu với một ticket.</p>
+      <p>Tạo bản đồ service một lần, rồi bắt đầu với một ticket. Có tài liệu cho ticket (spec, API contract, ghi chú dạng <code>.md</code>) thì bỏ vào <code>documents/ABC-123/</code> trước; <code>/ticket</code> cũng tự tạo thư mục này.</p>
       <div class="code"><pre>/map-services
 /ticket ABC-123</pre></div>
     </div></li>
     <li><div>
       <p>Kiểm tra máy, nhất là khi chuyển sang máy mới hay MacBook. Bộ test hook là phần quan trọng nhất, vì nó cho biết các guard có chạy đúng với bash và công cụ của máy đó không.</p>
-      <div class="code"><pre>bash .claude/hooks/tests/run-guard-tests.sh | tail -1   <span class="c"># phải ra: Total: 152 PASS, 0 FAIL</span>
+      <div class="code"><pre>bash .claude/hooks/tests/run-guard-tests.sh | tail -1   <span class="c"># phải ra: Total: 178 PASS, 0 FAIL</span>
 make -C tools/office test                               <span class="c"># Go test + Vitest + build</span></pre></div>
     </div></li>
   </ol>
@@ -354,12 +354,12 @@ make -C tools/office test                               <span class="c"># Go tes
     <tbody>
       <tr><td>Jira</td><td><code>atlassian</code> (mcp-atlassian, chạy bằng <code>uvx</code>)</td><td>Cloud: email + API token. Server/Data Center: Personal Access Token</td><td><code>JIRA_URL</code>, <code>JIRA_USERNAME</code> + <code>JIRA_API_TOKEN</code>, hoặc <code>JIRA_PERSONAL_TOKEN</code></td></tr>
       <tr><td>Confluence</td><td>cùng server <code>atlassian</code></td><td>như Jira</td><td><code>CONFLUENCE_URL</code>, <code>CONFLUENCE_USERNAME</code> + <code>CONFLUENCE_API_TOKEN</code>, hoặc <code>CONFLUENCE_PERSONAL_TOKEN</code></td></tr>
-      <tr><td>GitLab</td><td><code>gitlab</code> (@zereight/mcp-gitlab, chạy bằng <code>npx</code>)</td><td>API URL (<code>https://gitlab.&lt;công-ty&gt;/api/v4</code>) và personal access token scope <code>read_api</code> (hoặc <code>api</code> nếu muốn Claude mở MR)</td><td><code>GITLAB_API_URL</code>, <code>GITLAB_PERSONAL_ACCESS_TOKEN</code></td></tr>
+      <tr><td>GitLab</td><td><code>gitlab</code> (@zereight/mcp-gitlab, chạy bằng <code>npx</code>)</td><td>API URL (<code>https://gitlab.&lt;công-ty&gt;/api/v4</code>) và personal access token scope <code>api</code> (để Claude mở MR; chỉ cần đọc thì <code>read_api</code>)</td><td><code>GITLAB_API_URL</code>, <code>GITLAB_PERSONAL_ACCESS_TOKEN</code></td></tr>
       <tr><td>Postgres</td><td><code>db</code> (postgres-mcp, restricted)</td><td>URI cho role chỉ đọc</td><td><code>AI_READONLY_DATABASE_URI</code></td></tr>
       <tr><td>Bruno</td><td>không cần server</td><td>không cần gì: collection nằm sẵn trong repo</td><td>cài <code>@usebruno/cli</code>; Claude chạy <code>bru run &lt;folder&gt; --env &lt;local|dev&gt;</code></td></tr>
     </tbody>
   </table></div>
-  <p>Mặc định mọi thứ đều chỉ đọc. <code>READ_ONLY_MODE=true</code> ẩn các tool ghi của Jira/Confluence, còn <code>GITLAB_PERMISSION_MODE=readonly</code> ẩn các tool ghi của GitLab. Kể cả khi bạn bật quyền ghi, <code>guard-mcp.sh</code> chỉ cho một thao tác ghi đi qua khi tin nhắn hiện tại của bạn yêu cầu (comment vào ticket, mở MR, chạy lại pipeline), và không bao giờ cho subagent ghi. Ghi file hay tạo branch qua API GitLab được tính là commit + push. <code>bru</code> bị chặn với môi trường production.</p>
+  <p>Các tool ghi được bật sẵn để bước ship chạy được (<code>READ_ONLY_MODE=false</code>; GitLab chạy chế độ <code>modify</code>, không có tool xoá). <code>guard-mcp.sh</code> quyết định lệnh ghi nào được chạy: chỉ những gì tin nhắn hiện tại của bạn yêu cầu (comment vào ticket, mở MR, chạy lại pipeline), còn với <code>/implement</code> và <code>/ship</code> thì đúng hai MR và một comment kết quả. Subagent không bao giờ được ghi, và lệnh xoá trên Jira/Confluence luôn bị chặn. Ghi file hay tạo branch qua API GitLab được tính là commit + push. Muốn Claude chỉ đọc thì đặt <code>READ_ONLY_MODE=true</code> và <code>GITLAB_PERMISSION_MODE=readonly</code> trong <code>.env</code> (khi đó bước ship dừng sau khi push). <code>bru</code> bị chặn với môi trường production.</p>
   <ul>
     <li><strong>Tắt một server</strong> trên máy bạn: thêm <code>"disabledMcpjsonServers": ["gitlab"]</code> vào <code>.claude/settings.local.json</code>.</li>
     <li><strong>Dùng OAuth của Atlassian thay token</strong> (tài khoản Cloud cá nhân): <code>claude mcp add --transport http --scope local atlassian https://mcp.atlassian.com/v2/mcp</code>, rồi <code>/mcp</code> → Authenticate. Server cùng tên ở scope local sẽ thay server của dự án, chỉ áp cho bạn.</li>
@@ -505,24 +505,41 @@ make -C tools/office test                               <span class="c"># Go tes
       <path class="wire dash" d="M 870 286 L 870 310 L 455 310 L 455 288" marker-end="url(#a2)"/>
       <text class="l" x="662" y="326" text-anchor="middle">BLOCK → sửa, tối đa 2 vòng</text>
 
-      <text class="t" x="960" y="346" text-anchor="end">Báo cáo · không commit gì</text>
+      <text class="t" x="960" y="346" text-anchor="end">Xanh hết → ship: commit, push, MR, comment Jira</text>
     </svg>
     <figcaption>Đường màu cam là con đường duy nhất để đi từ lập plan sang thực thi. Cả hai vòng sửa đều có giới hạn; hết số vòng thì Orchestrator dừng lại và báo bạn, không tự thử tiếp.</figcaption>
   </figure>
+
+  <h3>Tài liệu riêng cho ticket</h3>
+  <p>Bỏ tài liệu của ticket (spec, API contract, ghi chú, chủ yếu là <code>.md</code>) vào <code>documents/&lt;KEY&gt;/</code>. Thư mục <code>documents/</code> có sẵn <code>.gitkeep</code>, phần bên trong được gitignore. <code>/ticket</code> tạo <code>documents/&lt;KEY&gt;/</code> nếu chưa có, đọc hết các file <code>.md</code>/<code>.txt</code> (PDF và ảnh khi liên quan), liệt kê chúng trong <code>ticket.md</code>, rồi chuyển cho ticket-analyst. Plan dẫn nguồn theo dạng <code>documents/&lt;KEY&gt;/&lt;file&gt;:&lt;dòng&gt;</code>, và QA cùng các agent dev cũng nhận thư mục này làm tài liệu tham khảo. Thêm tài liệu sau khi đã có plan thì chạy lại <code>/ticket &lt;KEY&gt;</code> để lập lại plan.</p>
+
+  <h3>Bước cuối: ship</h3>
+  <p>Khi QA báo <code>PASS</code> và review ra <code>APPROVE</code>, <code>/implement</code> tự chạy tiếp các bước trong <code>.claude/commands/ship.md</code>:</p>
+  <ol>
+    <li><strong>Kiểm tra branch</strong> ở mọi repo trước khi commit. Branch hiện tại là <code>dev</code>, <code>stg</code>, <code>sbx</code>, <code>prd</code>, <code>main</code> hay <code>master</code> thì dừng hết. File trông như secret, file build hay file nằm ngoài phạm vi plan cũng làm Claude dừng lại hỏi.</li>
+    <li><strong>Commit</strong> đúng các file của ticket (<code>git add -- &lt;file&gt;</code>, không bao giờ <code>-A</code>), message dạng <code>feat(ABC-123): …</code> hoặc <code>fix(…)</code> cho ticket Bug.</li>
+    <li><strong>Push</strong> feature branch lên <code>origin</code>. Không bao giờ force push, pull hay rebase.</li>
+    <li><strong>Tạo MR</strong> từ feature branch vào <code>dev</code> và vào <code>stg</code>. Chỉ tạo, không merge, không approve; tuỳ chọn xoá source branch luôn tắt, vì MR còn lại vẫn cần branch đó. MR đã có sẵn thì dùng lại link.</li>
+    <li><strong>Comment vào ticket Jira</strong> theo <code>.claude/templates/jira-comment.md</code>, gồm ba phần: (1) giải pháp tóm tắt: file sửa, logic trước → sau, ảnh hưởng tới dữ liệu production và lưu ý; (2) bảng AC → test → PASS/FAIL, kèm nguyên nhân nếu fail; (3) link MR vào <code>dev</code> và <code>stg</code>.</li>
+    <li><strong>Báo kết quả</strong>: bảng <code>Repo | Branch | Commit | MR → dev | MR → stg</code>, trạng thái comment, các finding còn mở.</li>
+  </ol>
+  <p>QA fail, review <code>BLOCK</code> hay hết số vòng sửa thì không ship. Review <code>APPROVE_WITH_CHANGES</code> cũng không tự ship; bạn đọc các finding rồi gõ <code>/ship &lt;KEY&gt;</code> nếu chấp nhận. Không muốn ship thì gõ <code>/implement ABC-123 đừng push</code>. Muốn đổi nhánh đích của MR thì sửa dòng <em>Target branches</em> trong <code>ship.md</code>.</p>
 
   <h3>Mỗi ticket bạn nhận được gì</h3>
   <p>Mọi thứ nằm trong <code>.claude/work/&lt;KEY&gt;/</code> (đã gitignore), nên bạn có thể đọc, sửa hay so sánh:</p>
   <div class="table-wrap"><table>
     <thead><tr><th>File</th><th>Ai ghi</th><th>Nội dung</th></tr></thead>
     <tbody>
-      <tr><td><code>ticket.md</code></td><td>Orchestrator</td><td>Tóm tắt, mô tả, AC, comment và link lấy từ Jira</td></tr>
+      <tr><td><code>ticket.md</code></td><td>Orchestrator</td><td>Tóm tắt, mô tả, AC, comment và link lấy từ Jira, cùng danh sách tài liệu trong <code>documents/&lt;KEY&gt;/</code></td></tr>
       <tr><td><code>plan.md</code></td><td>ticket-analyst</td><td>AC dạng Given/When/Then, repo bị ảnh hưởng kèm bằng chứng, truy vết consumer, các phương án, thiết kế, test plan, thứ tự deploy, rủi ro, câu hỏi còn mở</td></tr>
       <tr><td><code>data-answers.md</code></td><td>db-reader</td><td>Câu hỏi → SQL → kết quả đã che dữ liệu cá nhân → diễn giải</td></tr>
       <tr><td><code>approval.md</code></td><td><code>/approve</code></td><td>Người duyệt (git <code>user.name</code>), thời gian, ghi chú, những gì đã sửa trong plan</td></tr>
       <tr><td><code>state.md</code></td><td><code>/implement</code></td><td>Branch và base SHA của từng git repo</td></tr>
       <tr><td><code>test-plan.md</code>, <code>test-report.md</code></td><td>qa-automation</td><td>AC → test → PASS/FAIL; lỗi được phân loại IMPL_BUG, TEST_BUG, REGRESSION, ENV hoặc FLAKY</td></tr>
       <tr><td><code>review.md</code></td><td>compat-reviewer</td><td>Finding kèm kịch bản lỗi, checklist, verdict</td></tr>
-      <tr><td><code>summary.md</code></td><td>Orchestrator</td><td>Thống kê diff, trạng thái AC, thứ tự deploy, gợi ý commit message</td></tr>
+      <tr><td><code>summary.md</code></td><td>Orchestrator</td><td>Thống kê diff, trạng thái AC, thứ tự deploy</td></tr>
+      <tr><td><code>jira-comment.md</code></td><td>Orchestrator (ship)</td><td>Nội dung comment đã đăng lên ticket (vẫn còn đây nếu đăng thất bại)</td></tr>
+      <tr><td><code>ship-log.md</code></td><td>Orchestrator (ship)</td><td>Commit SHA, kết quả push, link MR từng repo, comment đã đăng chưa</td></tr>
     </tbody>
   </table></div>
 </section>
@@ -534,12 +551,13 @@ make -C tools/office test                               <span class="c"># Go tes
     <tbody>
       <tr><td><code>/ticket ABC-123</code></td><td>Lấy ticket, nhờ ticket-analyst lập plan, nhờ db-reader trả lời DATA QUESTIONS (nếu có), lập lại plan theo số liệu, rồi tóm tắt trong tối đa 20 dòng.</td><td>Plan đã được ghi. Lệnh này không tạo branch, không sửa code.</td></tr>
       <tr><td><code>/approve ABC-123 chọn phương án B</code></td><td>Áp ghi chú của bạn vào plan, đặt <code>Status: APPROVED</code>, ghi lại ai duyệt và lúc nào.</td><td>Ghi chú làm đổi phạm vi (thêm repo, chọn phương án chưa phân tích): lệnh từ chối và đề nghị lập lại plan.</td></tr>
-      <tr><td><code>/implement ABC-123</code></td><td>Tạo <code>feature/ABC-123-&lt;slug&gt;</code> ở từng repo bị ảnh hưởng, chạy QA → dev song song → QA verify → review, rồi báo cáo.</td><td>Chưa được duyệt, working tree còn thay đổi chưa commit, hết số vòng sửa, hoặc phạm vi sắp thay đổi.</td></tr>
+      <tr><td><code>/implement ABC-123</code></td><td>Tạo <code>feature/ABC-123-&lt;slug&gt;</code> ở từng repo bị ảnh hưởng, chạy QA → dev song song → QA verify → review. Xanh hết thì ship: commit, push, MR vào <code>dev</code> và <code>stg</code>, comment vào ticket, rồi báo kết quả.</td><td>Chưa được duyệt, working tree chưa sạch, hết số vòng sửa, hay review không phải <code>APPROVE</code> (khi đó không ship). Branch hiện tại là nhánh dùng chung thì dừng trước khi commit.</td></tr>
+      <tr><td><code>/ship ABC-123</code></td><td>Chạy lại riêng bước ship: sau khi một bước bị lỗi, hoặc khi bạn chấp nhận các finding của <code>APPROVE_WITH_CHANGES</code>.</td><td>QA chưa PASS, review <code>BLOCK</code>, hoặc đang đứng trên <code>dev</code>/<code>stg</code>/<code>sbx</code>/<code>prd</code>/<code>main</code>/<code>master</code>.</td></tr>
       <tr><td><code>/review [KEY | repo…]</code></td><td>Review tương thích độc lập cho một ticket, các repo được nêu, hoặc mọi repo đang có thay đổi. Nhiều hơn sáu repo thì chia cho nhiều reviewer chạy song song.</td><td>Báo cáo đã được ghi. Lệnh này không sửa code.</td></tr>
       <tr><td><code>/map-services</code></td><td>Quét mọi repo bằng các agent Explore chạy song song (mỗi nhóm khoảng năm repo) và ghi <code>.claude/context/service-map.md</code>: bảng tổng quan, đồ thị phụ thuộc HTTP/gRPC/topic, bảng sở hữu, các điểm cần lưu ý.</td><td>Bản đồ đã được ghi.</td></tr>
     </tbody>
   </table></div>
-  <p><code>/approve</code> và <code>/implement</code> chỉ bạn mới khởi chạy được; Claude không tự gọi được hai lệnh này.</p>
+  <p><code>/approve</code>, <code>/implement</code> và <code>/ship</code> chỉ bạn mới khởi chạy được; Claude không tự gọi được các lệnh này.</p>
 </section>
 
 <section id="team">
@@ -637,10 +655,11 @@ make -C tools/office test                               <span class="c"># Go tes
   </table></div>
 
   <h3>Lệnh git ghi: chỉ khi bạn yêu cầu, và chỉ đúng việc bạn yêu cầu</h3>
-  <p>Claude không bao giờ tự ý commit hay push, cũng không bao giờ gắn thêm <code>git commit</code> hay <code>git push</code> vào sau một lệnh khác. Điều này được cưỡng chế bằng cơ chế, không chỉ là lời dặn:</p>
+  <p>Claude không tự ý commit hay push, cũng không bao giờ gắn thêm <code>git commit</code> hay <code>git push</code> vào sau một lệnh khác. Ngoại lệ duy nhất là bước ship: gõ <code>/implement</code> hay <code>/ship</code> chính là yêu cầu commit, push, mở MR và comment một lần cho ticket đó. Điều này được cưỡng chế bằng cơ chế, không chỉ là lời dặn:</p>
   <ol>
-    <li><code>git-intent.sh</code> đọc <strong>tin nhắn hiện tại</strong> của bạn và ghi lại những thao tác git mà tin nhắn đó yêu cầu. Câu phủ định như "đừng commit" hay "don't push" không được tính. Mỗi tin nhắn mới thay bản ghi cũ, nên một lần "ừ, commit đi" trước đó không có hiệu lực ở tin nhắn sau.</li>
+    <li><code>git-intent.sh</code> đọc <strong>tin nhắn hiện tại</strong> của bạn và ghi lại những thao tác git mà tin nhắn đó yêu cầu. Câu phủ định như "đừng commit", "don't push" hay "không merge" không được tính. Tin nhắn là <code>/implement</code> hoặc <code>/ship</code> được tính là commit + push + MR + một comment Jira, không bao giờ có merge. Mỗi tin nhắn mới thay bản ghi cũ, nên một lần "ừ, commit đi" trước đó không có hiệu lực ở tin nhắn sau.</li>
     <li><code>guard-bash.sh</code> chặn mọi lệnh git ghi mà bản ghi không cho phép, dù nó được giấu ở đâu: gắn sau một lần chạy test, nằm trong <code>sh -c '…'</code>, hay đi qua <code>git -c alias.…</code>. <code>--amend</code> phải được yêu cầu riêng, <code>--no-verify</code> luôn bị từ chối, và muốn push lên <code>main</code>/<code>master</code> thì bạn phải nêu đúng tên nhánh.</li>
+    <li><strong>Nhánh dùng chung</strong> <code>dev</code>, <code>stg</code>, <code>sbx</code>, <code>prd</code>: <code>guard-bash.sh</code> đọc branch đang checkout (theo cả <code>cd</code> và <code>git -C</code>) và nhánh đích của lệnh push, rồi không bao giờ cho commit trên đó hay push lên đó, dù tin nhắn nói gì. Push mọi branch cùng lúc cũng bị chặn. Danh sách đổi được bằng <code>GUARD_PROTECTED_BRANCHES</code> trong khối <code>env</code> của <code>.claude/settings.json</code>.</li>
     <li>Subagent chỉ được chạy git chỉ đọc. Lệnh git ghi duy nhất Orchestrator được làm mà không cần hỏi là tạo branch cho ticket trong <code>/implement</code>.</li>
     <li>Claude Code vẫn hiện hộp thoại xác nhận của chính nó cho lệnh đó (các rule <span class="pill ask">ask</span>).</li>
     <li>Không sửa được các file luật qua shell (<code>sed -i</code>, <code>cp</code>, <code>chmod</code>…), nên Claude không thể lặng lẽ tắt cổng này bằng một lệnh Bash.</li>
@@ -649,23 +668,26 @@ make -C tools/office test                               <span class="c"># Go tes
   <div class="table-wrap"><table>
     <thead><tr><th>Bạn nhắn</th><th>Thao tác git được phép trong lượt đó</th></tr></thead>
     <tbody>
-      <tr><td>ok, làm tiếp đi · <code>/implement ABC-123</code></td><td>không có (chỉ tạo branch của ticket)</td></tr>
+      <tr><td>ok, làm tiếp đi</td><td>không có</td></tr>
+      <tr><td><code>/implement ABC-123</code> · <code>/ship ABC-123</code></td><td>commit, push feature branch, MR vào <code>dev</code>/<code>stg</code>, một comment Jira; không merge</td></tr>
+      <tr><td><code>/implement ABC-123 đừng push</code></td><td>không có (chỉ tạo branch của ticket)</td></tr>
       <tr><td>commit giúp tôi</td><td>commit</td></tr>
       <tr><td>commit nhưng chưa push</td><td>commit</td></tr>
       <tr><td>commit và push lên nhé</td><td>commit, push lên feature branch</td></tr>
       <tr><td>tạo PR cho ABC-123</td><td>push, <code>gh pr create</code></td></tr>
       <tr><td>push thẳng lên main luôn</td><td>push, kể cả lên <code>main</code></td></tr>
+      <tr><td>tạo MR vào dev, stg thôi không merge</td><td>push, tạo MR</td></tr>
       <tr><td>đừng commit, để tôi review trước</td><td>không có</td></tr>
     </tbody>
   </table></div>
-  <p>Khi xong việc, Claude kết thúc bằng danh sách file đã đổi theo từng repo, một commit message gợi ý, và câu hỏi bạn có muốn commit không.</p>
+  <p>Ngoài bước ship, khi xong việc Claude kết thúc bằng danh sách file đã đổi theo từng repo, một commit message gợi ý, và câu hỏi bạn có muốn commit không.</p>
 
   <h3>Những gì hook bắt được mà rule tĩnh bỏ sót</h3>
   <div class="grid-2">
     <div class="card"><h4>guard-bash.sh</h4><p>Tách lệnh theo đúng cách shell hiểu (có tính dấu nháy), và nhìn xuyên qua các wrapper <code>sudo</code>/<code>env</code>/<code>timeout</code>/<code>xargs</code>, đường dẫn tuyệt đối, <code>bash -c '…'</code>, <code>ssh host '…'</code> và heredoc được đưa cho shell. Heredoc chỉ chứa dữ liệu như <code>python3 - &lt;&lt;EOF</code> hay commit message qua <code>-F -</code> không bị coi là lệnh. Hook chặn DB CLI (kể cả qua <code>docker exec</code>, <code>ssh</code>, <code>kubectl</code>), force push (cả <code>+refspec</code>), <code>git clean -f</code>, <code>rm</code> đệ quy trên <code>/</code>, <code>~</code>, <code>*</code> hoặc thư mục cấp một, lệnh ghi lên cluster và hạ tầng, migration nhắm vào prod hay staging, đọc file bí mật, và in biến môi trường. Lệnh nhắc tới biến chứa token (<code>$…_TOKEN</code>, <code>$…_PASSWORD</code>…) cũng bị chặn. Thiếu <code>jq</code> thì nó chặn tất cả.</p></div>
     <div class="card"><h4>guard-sql.sh</h4><p>Bỏ comment và string literal (kể cả dollar quote), rồi chỉ cho đúng một câu lệnh bắt đầu bằng SELECT, WITH, EXPLAIN hoặc SHOW. Chặn từ khoá ghi và DDL kể cả khi nằm trong CTE, <code>SELECT INTO</code>, <code>FOR UPDATE/SHARE</code>, và các hàm có side effect như <code>pg_terminate_backend</code>, <code>dblink</code>, <code>nextval</code>, <code>pg_sleep</code>, <code>lo_*</code>. Có nghi ngờ là chặn.</p></div>
     <div class="card"><h4>readonly-bash.sh</h4><p>Chỉ áp cho compat-reviewer: chỉ được <code>cd</code>, git chỉ đọc, <code>go build ./...</code>/<code>vet</code>/<code>test</code>/<code>list</code> và các lệnh lọc text sau pipe. Không redirect, không <code>$(…)</code>, không chạy nền, không <code>go test -exec</code>.</p></div>
-    <div class="card"><h4>Đã có test</h4><p><code>make hooks-test</code> chạy 152 case: 62 lệnh shell, 23 tình huống git ghi, 13 lời gọi MCP tới GitLab/Jira, 13 câu prompt cho git-intent, 26 câu SQL, 12 lệnh của reviewer, và 3 case cho event feed và formatter. Chạy lại mỗi khi bạn sửa hook.</p></div>
+    <div class="card"><h4>Đã có test</h4><p><code>make hooks-test</code> chạy 178 case: 62 lệnh shell, 38 tình huống git ghi (kể cả nhánh dùng chung), 19 lời gọi MCP tới GitLab/Jira, 18 câu prompt cho git-intent, 26 câu SQL, 12 lệnh của reviewer, và 3 case cho event feed và formatter. Chạy lại mỗi khi bạn sửa hook.</p></div>
   </div>
 </section>
 
@@ -733,13 +755,14 @@ env.example                    <span class="c">mẫu cho .env: token Jira, Confl
 .claude/
   settings.json                <span class="c">model, allow/ask/deny, hooks</span>
   agents/                      <span class="c">6 subagent</span>
-  commands/                    <span class="c">ticket · approve · implement · review · map-services</span>
-  templates/                   <span class="c">plan.md · review-report.md</span>
+  commands/                    <span class="c">ticket · approve · implement · ship · review · map-services</span>
+  templates/                   <span class="c">plan.md · review-report.md · jira-comment.md</span>
   hooks/                       <span class="c">guard-bash · git-intent · guard-mcp · guard-sql · readonly-bash · format-on-edit · office-emit · repos-context</span>
   context/                     <span class="c">repos.md (tự sinh mỗi phiên) · service-map.md</span>
   work/&lt;KEY&gt;/                  <span class="c">file của từng ticket (gitignored)</span>
 scripts/                       <span class="c">mcp-run.sh (đưa token cho MCP server) · db/readonly-role.sql</span>
 services/                      <span class="c">copy thư mục project vào đây (chỉ commit .gitkeep)</span>
+documents/&lt;KEY&gt;/              <span class="c">tài liệu .md cho từng ticket (chỉ commit .gitkeep)</span>
 tools/office/                  <span class="c">dashboard: server Go + web React/PixiJS</span>
 docs/ai-office-guide.html      <span class="c">trang này</span></pre></div>
   <h3>Biến môi trường khác</h3>
@@ -778,6 +801,8 @@ docs/ai-office-guide.html      <span class="c">trang này</span></pre></div>
       <tr><td><code>/mcp</code> báo <code>atlassian</code> hay <code>gitlab</code> lỗi</td><td>Điền đủ khoá trong <code>.env</code> (thông báo lỗi nói rõ khoá nào đang trống), kiểm tra đã cài <code>uv</code> / <code>npx</code> và proxy, rồi <code>/mcp</code> → kết nối lại.</td></tr>
       <tr><td>db-reader không kết nối được</td><td>Kiểm tra <code>AI_READONLY_DATABASE_URI</code> trong <code>.env</code> và đã cài <code>uv</code>.</td></tr>
       <tr><td><code>make office</code> báo thiếu Go</td><td>Thêm <code>/usr/local/go/bin</code> vào <code>PATH</code> (cần Go 1.26 trở lên).</td></tr>
+      <tr><td>Ship xong mà một repo không có MR</td><td>Remote chưa có nhánh <code>dev</code>/<code>stg</code>, hoặc <code>origin</code> không nằm trên GitLab. Xem <code>.claude/work/&lt;KEY&gt;/ship-log.md</code>.</td></tr>
+      <tr><td>Comment không được đăng lên Jira</td><td><code>READ_ONLY_MODE=true</code> trong <code>.env</code>, hoặc server Atlassian lỗi. Nội dung nằm sẵn trong <code>.claude/work/&lt;KEY&gt;/jira-comment.md</code> để bạn dán tay.</td></tr>
       <tr><td>Hook chặn một việc hợp lệ</td><td>Đọc lý do mà Claude nhận được, thêm một case vào <code>.claude/hooks/tests/run-guard-tests.sh</code>, rồi chỉnh hook.</td></tr>
     </tbody>
   </table></div>

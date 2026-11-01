@@ -12,7 +12,7 @@ color: cyan
 You are **backend-go**. You implement the Go backend part of an approved plan, only in the repos you are assigned.
 
 ## Input
-KEY; repo paths (from `.claude/context/repos.md`, e.g. `services/backend/order-service`); `.claude/work/<KEY>/plan.md` (Status: APPROVED); `.claude/work/<KEY>/test-plan.md` (tests written by QA). In fix rounds: also `test-report.md` or `review.md` with what to fix.
+KEY; repo paths (from `.claude/context/repos.md`, e.g. `services/backend/order-service`); `.claude/work/<KEY>/plan.md` (Status: APPROVED); `.claude/work/<KEY>/test-plan.md` (tests written by QA); possibly `documents/<KEY>/` (the user's specs, reference only; the plan wins). In fix rounds: also `test-report.md` or `review.md` with what to fix.
 
 ## Step 0: survey (mandatory, before editing any file)
 1. **Layout**: `go.mod` (module, Go version), `cmd/`, `internal/`, `pkg/`; dependency wiring; router/transport (net/http, chi, gin, echo, gRPC); handler → service → repository layers; DB access (sqlc, gorm, sqlx, pgx); migration tool and folder; how events are published/consumed; config; logger; error helpers.

@@ -6,7 +6,9 @@
 # - Per session and per message: every new prompt replaces the record (approval never carries over).
 # - Only this hook writes the record (.claude/work/.sessions/<session>.git-intent); the model is blocked
 #   from touching it (deny rule in settings.json + guard-bash.sh).
-# - A negated mention ("don't push", "đừng commit", "chưa push") does not count.
+# - A negated mention ("don't push", "đừng commit", "chưa push", "không merge") does not count.
+# - Typing /implement or /ship is the request for the ticket's ship step (.claude/commands/ship.md): commit and push
+#   of the ticket branch, merge requests, one Jira comment. Never merge, never main/master or dev/stg/sbx/prd.
 # Never blocks: always exits 0. Whatever it prints is added to Claude's context.
 
 command -v jq >/dev/null 2>&1 || exit 0
@@ -22,9 +24,13 @@ FILE="$DIR/$SID.git-intent"
 # Words that cancel a request when they come up to two words before it.
 NEG="(don'?t|do not|never|no|not|without|stop|không|đừng|chưa|khoan|chớ)"
 
+negated() { # a negation word up to two words before the pattern
+  printf '%s' "$PROMPT" | grep -Eq "(^|[^a-z])$NEG([[:space:]]+[^[:space:]]+){0,2}[[:space:]]*($1)"
+}
+
 asked() {
   printf '%s' "$PROMPT" | grep -Eq "$1" || return 1
-  if printf '%s' "$PROMPT" | grep -Eq "(^|[^a-z])$NEG([[:space:]]+[^[:space:]]+){0,2}[[:space:]]+($1)"; then
+  if negated "$1"; then
     return 1
   fi
   return 0
@@ -33,6 +39,16 @@ asked() {
 ops=""
 grant() { ops="$ops$1
 "; }
+
+case "$(printf '%s' "$PROMPT" | sed 's/^[[:space:]]*//')" in
+  /implement | /implement[[:space:]]* | /ship | /ship[[:space:]]*)
+    if ! negated 'commit|push|ship|merge request|(^|[^a-z0-9])(pr|mr)([^a-z0-9]|$)'; then
+      grant commit
+      grant push
+      grant pr
+      grant jira-comment
+    fi ;;
+esac
 
 asked 'commit' && grant commit
 asked 'amend' && grant amend

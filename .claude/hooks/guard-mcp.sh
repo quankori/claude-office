@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # PreToolUse(mcp__gitlab__.* | mcp__atlassian__.*): writes to GitLab, Jira and Confluence follow the same rule as
 # git writes: only when the user's current message asks for them (git-intent.sh), never from a subagent.
-# Reads pass. The servers also start read-only (.mcp.json); this hook is the second layer for when that is turned off.
+# Reads pass. The servers expose writes so /ship can open merge requests and comment on the ticket
+# (GitLab runs in "modify" mode: no delete tools); this hook decides which writes may run.
 # GitLab file/branch writes are commits made through the API, so they need the commit AND push requests.
+# Deleting in Jira/Confluence and merging are never granted by /implement or /ship.
 # exit 2 + stderr = block.
 set -u
 
@@ -58,6 +60,10 @@ case "$server:$name" in
   gitlab:create_tag | gitlab:delete_tag | gitlab:protect_tag | gitlab:unprotect_tag) need tag ;;
   gitlab:execute_graphql | gitlab:gitlab_api_request) block "$TOOL can change anything on GitLab; ask the user to do it" ;;
   gitlab:*) need gitlab ;;
+  atlassian:*delete* | atlassian:*remove*) block "$TOOL deletes data in Jira/Confluence; ask the user to do it" ;;
+  atlassian:jira_add_comment | atlassian:addCommentToJiraIssue)
+    has_intent jira-comment && exit 0 # granted by /implement and /ship for the result comment
+    need atlassian ;;
   atlassian:*) need atlassian ;;
 esac
 exit 0
