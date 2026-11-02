@@ -1,4 +1,5 @@
-<!-- Filled by /ship and posted to the Jira ticket (Markdown; the Atlassian server converts it).
+<!-- Filled by /ship and posted to the Jira ticket (Markdown; the Atlassian server converts it). For a local task
+     (TASK-…, no Jira) it is not posted: it is the task's result report.
      Short enough to read in a minute. Every claim comes from plan.md, test-report.md, review.md or the MRs.
      Optional lines: drop the **Notes:** line entirely when there is nothing to note (never write "None").
      Drop this comment block when filling it in. -->
@@ -31,4 +32,4 @@
 
 | Repo | → dev | → stg |
 |---|---|---|
-| {{repo}} | {{MR link}} | {{MR link}} |
+| {{repo}} | {{MR link · or "open by hand: <link>" without GitLab · or "local only"}} | {{same}} |

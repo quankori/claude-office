@@ -79,6 +79,11 @@ export function startRun(command: RunCommand, ticketKey: string, notes = ''): Pr
   return act<RunView>('/actions/runs', { command, ticketKey, notes });
 }
 
+/** Plans a local task from a description (no Jira): the backend picks its key TASK-<time> and runs /ticket. */
+export function startTaskRun(task: string): Promise<RunView | null> {
+  return act<RunView>('/actions/runs', { command: 'ticket', task });
+}
+
 export function replyRun(id: string, text: string): Promise<RunView | null> {
   return act<RunView>(`/actions/runs/${encodeURIComponent(id)}/reply`, { text });
 }

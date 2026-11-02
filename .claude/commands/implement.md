@@ -1,6 +1,6 @@
 ---
 description: Execute an approved plan - create branches, QA writes tests first, backend-go and frontend-react in parallel, QA verifies, compat review; when everything is green, ship it (commit, push, MRs into dev and stg, Jira comment). Never merges.
-argument-hint: <JIRA-KEY>
+argument-hint: <KEY>
 disable-model-invocation: true
 ---
 
@@ -45,7 +45,7 @@ Call `backend-go` (for go paths) and `frontend-react` (for fe paths) **in the sa
 Write `.claude/work/<KEY>/summary.md`: per git repo the branch and `git diff --stat` (including new untracked files); AC → PASS/FAIL table; QA result and number of fix rounds; review verdict and open findings; deploy order (from the plan, updated by the review) and manual steps (migrations, config, flags).
 
 ## 8. Ship, only when everything is green
-- `QA_RESULT: PASS` **and** `VERDICT: APPROVE` → follow every step of `.claude/commands/ship.md` for this KEY now (commit, push, MRs into `dev` and `stg`, Jira comment), then give its report together with the summary (≤ 30 lines in total).
+- `QA_RESULT: PASS` **and** `VERDICT: APPROVE` → follow every step of `.claude/commands/ship.md` for this KEY now (commit, push, MRs into `dev` and `stg`, Jira comment; it covers GitLab off, no remote, and local tasks), then give its report together with the summary (≤ 30 lines in total).
 - Anything else (QA failed or out of rounds, `BLOCK`, `APPROVE_WITH_CHANGES`, an `ENV` problem, or the git-intent line for this message does not list `commit`, `push`, `pr`) → do not ship. Report the summary (≤ 30 lines) and close with: "Not shipped: <reason>. Fix it, or run `/ship <KEY>` to ship as is."
 
 ## Constraints

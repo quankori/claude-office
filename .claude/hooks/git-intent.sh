@@ -40,6 +40,14 @@ ops=""
 grant() { ops="$ops$1
 "; }
 
+# /ticket only plans. What follows it is a key or a task description ("merge duplicate users", "reset the password
+# flow"): data, not a request, so a /ticket message allows no write.
+case "$(printf '%s' "$PROMPT" | sed 's/^[[:space:]]*//')" in
+  /ticket | /ticket[[:space:]]*)
+    rm -f "$FILE"
+    exit 0 ;;
+esac
+
 case "$(printf '%s' "$PROMPT" | sed 's/^[[:space:]]*//')" in
   /implement | /implement[[:space:]]* | /ship | /ship[[:space:]]*)
     if ! negated 'commit|push|ship|merge request|(^|[^a-z0-9])(pr|mr)([^a-z0-9]|$)'; then

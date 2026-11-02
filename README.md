@@ -2,7 +2,15 @@
 
 A ready-made Claude Code workspace for a team that ships many services. The main session acts as the **Orchestrator**: it hands work to six specialist subagents, keeps an approval gate between analysis and code, and only ships (commit, push, merge requests into `dev` and `stg`, a result comment on the Jira ticket) when tests and review are green. It never merges. Clone it, copy your project folder into `services/`, put your tokens in `.env`, and it works; no committed file needs editing and there is nothing to run first.
 
-Requirements: a Claude account (Max/Pro, signed in with `claude`, no API key), `git`, `jq`, `curl`; plus `go` (≥ 1.26), `node`, and `uv` for the parts that use them.
+Requirements: a Claude account (Max/Pro, signed in with `claude`, no API key), `git`, `jq`, `curl`; plus `go` (≥ 1.26), `node`, and `uv` for the parts that use them. Jira, Confluence, GitLab and MongoDB are all optional: without Jira you describe the work in words instead of giving a ticket key, and without GitLab shipping stops after the push (see [Without Jira or GitLab](#without-jira-or-gitlab)).
+
+![The AI Office dashboard: each session is a barn, each agent a cow](docs/screenshots/farm-en.png)
+
+| Type a ticket key, or just describe the task | A longer description, no Jira needed | The plan, ready to approve |
+|---|---|---|
+| ![Ticket box with a task description](docs/screenshots/ticket-box-task-en.png) | ![Task description box](docs/screenshots/task-popover-en.png) | ![Plan of a local task](docs/screenshots/task-plan-en.png) |
+
+The same screens in Vietnamese (the dashboard's default language) are in [`docs/screenshots/`](docs/screenshots/).
 
 ## What is inside
 
@@ -17,7 +25,7 @@ Requirements: a Claude account (Max/Pro, signed in with `claude`, no API key), `
 | Your code | `services/` | copy your project folder here (only `.gitkeep` is committed) |
 | Ticket documents | `documents/<KEY>/` | specs, API contracts, notes (`.md`) for one ticket; Claude reads them all (only `.gitkeep` is committed) |
 | Two helpers | `scripts/` | `mcp-run.sh` (gives each MCP server its tokens from `.env`), `db/readonly-user.js` (read-only MongoDB user) |
-| AI Office dashboard | `tools/office/` | a 3D low-poly farm (each session a barn, each agent a cow), in Vietnamese or English; type a ticket key to plan it, then approve, implement and ship from there; read plans, reviews and the code diff; answer permission prompts |
+| AI Office dashboard | `tools/office/` | a 3D low-poly farm (each session a barn, each agent a cow), in Vietnamese or English; type a ticket key or describe a task to plan it, then approve, implement and ship from there; read plans, reviews and the code diff; answer permission prompts |
 
 ## Quick start
 
@@ -37,17 +45,17 @@ cp -R ~/work/acme services/          # your project folder (or just the repos) g
 cp env.example .env                  # then fill in the tokens IT gave you
 ```
 
-**3. Connect Jira, Confluence, GitLab**: put the tokens in `.env` (see [Connecting company services](#connecting-company-services)).
+**3. Connect Jira, Confluence, GitLab** (each one optional): put the tokens in `.env` (see [Connecting company services](#connecting-company-services)). Leave a service's keys empty to work without it ([Without Jira or GitLab](#without-jira-or-gitlab)).
 
 **4. Start Claude** in the folder (`claude`, or open it in VS Code), accept "trust this folder", then:
 1. `/mcp` to check that `atlassian`, `gitlab` (and `db`) show as connected.
 2. `/map-services` once, to build `.claude/context/service-map.md`.
 3. Optional: put the ticket's documents in `documents/ABC-123/` (any `.md`; `/ticket` also creates the folder).
-4. `/ticket ABC-123` to start working.
+4. `/ticket ABC-123` to start working, or without Jira `/ticket add a dark mode switch to the settings page`.
 
 **5. Check the machine** (do this on every new machine, especially a Mac):
 ```bash
-bash .claude/hooks/tests/run-guard-tests.sh | tail -1   # must print: Total: 226 PASS, 0 FAIL
+bash .claude/hooks/tests/run-guard-tests.sh | tail -1   # must print: Total: 238 PASS, 0 FAIL
 make -C tools/office test                               # Go tests + Vitest + build
 ```
 
@@ -77,6 +85,22 @@ Other knobs (not in `env.example`; add the line to `.env` when you need one): `J
 - **Turn a server off** on your machine: add `"disabledMcpjsonServers": ["gitlab"]` to `.claude/settings.local.json`.
 - **Use Atlassian OAuth instead of a token** (personal Cloud account): `claude mcp add --transport http --scope local atlassian https://mcp.atlassian.com/v2/mcp`, then `/mcp` → Authenticate. A local-scope server with the same name replaces the project one for you only.
 - **Add another server**: add an entry to `.mcp.json` with `"command": "bash"` and `"args": ["${CLAUDE_PROJECT_DIR:-.}/scripts/mcp-run.sh", "--", "<command>", ...]`, put its secrets in `.env`, and add its read-only tool names to `permissions.allow` in `.claude/settings.json`.
+
+## Without Jira or GitLab
+
+Every service is optional. Leave its keys empty in `.env` and the flow skips it. At each session start the `integrations.sh` hook tells Claude which services have keys (it checks only that a key is filled in and never prints a value), so a missing service counts as "not used here", not as an error.
+
+**No Jira: describe the task.** Instead of a key, type what you want, in Claude Code or in the dashboard's ticket box:
+```
+/ticket Add a dark mode switch to the settings page. Remember the choice per user.
+```
+This creates a **local task** named after the time, e.g. `TASK-202611021437`, saves your text verbatim in `documents/TASK-202611021437/task.md`, and plans it like a ticket. Add specs or notes to that folder and run `/ticket TASK-202611021437` again to re-plan with them. The rest is the same: `/approve TASK-202611021437`, `/implement TASK-202611021437`, one ticket or task open at a time. A task has no Jira comment: the result report is still written to `.claude/work/<KEY>/jira-comment.md`, and commits read `feat: <summary>` without the key. In the dashboard, anything that is not a key (`ABC-123`) becomes a task; the expand button next to it opens a bigger box for a multi-line description.
+
+**No GitLab: ship stops after the push.** `/ship` (and the end of `/implement`) still commits and pushes the feature branch, then gives a link per target branch to open the merge request by hand (GitLab or GitHub remotes). A repo with no `origin` remote is committed locally only. The ticket still closes. If GitLab has a token but its server did not connect, that is reported as a failure and the ticket stays open for `/ship KEY`.
+
+**No MongoDB:** DATA QUESTIONS in the plan stay open; nothing else changes.
+
+To also hide the "failed" server in `/mcp`, turn it off on your machine in `.claude/settings.local.json`: `{"disabledMcpjsonServers": ["gitlab", "db"]}`.
 
 ## Bringing your code
 
@@ -124,6 +148,8 @@ ship                        stop if the branch is dev/stg/sbx/prd/main/master �
 
 The Jira comment ([template](.claude/templates/jira-comment.md)) has three parts: (1) the solution in short: files changed, the logic before → after, the impact on production data and other notes; (2) a table of every AC with its tests and PASS/FAIL, with the reason for each failure; (3) the links of the MRs into `dev` and `stg`. Change the target branches in [`.claude/commands/ship.md`](.claude/commands/ship.md).
 
+No Jira? `/ticket <what to do>` creates a local task `TASK-<YYYYMMDDHHMM>` and follows the same steps (see [Without Jira or GitLab](#without-jira-or-gitlab)).
+
 **One ticket at a time.** A ticket is open from `/ticket` until `/ship` has opened its MRs (it writes `.claude/work/<KEY>/done.md`) or you close it with `/drop KEY [reason]` (`dropped.md`; nothing is deleted). While CHAT-123 is open, `/ticket`, `/approve`, `/implement` and `/ship` for CHAT-456 are refused by the `ticket-lock.sh` hook with a message saying which ticket is open, and the Orchestrator refuses plain-language requests for another ticket too.
 
 Other commands:
@@ -155,17 +181,20 @@ On top of that, every other agent has `disallowedTools: mcp__db__*`; `settings.j
 - **`office-emit.sh`**: sends every hook event to the AI Office dashboard at `${CLAUDE_OFFICE_URL:-http://127.0.0.1:4317/events}`, with code content removed, command/prompt cut to 200 characters, and MongoDB calls reduced to database and collection. Silent when the dashboard is not running. Disable with `CLAUDE_OFFICE_DISABLED=1`; inspect the payload with `CLAUDE_OFFICE_DRY_RUN=1`.
 - **`guard-mcp.sh`**: Jira, Confluence and GitLab writes follow the same rule as git writes (see [Connecting company services](#connecting-company-services)).
 - **Approving in the dashboard**: `permission-relay.sh` (PermissionRequest) shows Claude Code's permission prompts in the AI Office dashboard when a dashboard tab is open, with Allow / Deny, and waits up to 60s (`CLAUDE_OFFICE_APPROVE_WAIT`) before the normal prompt appears in the terminal. Deny rules and the guard hooks run before any prompt exists, so the dashboard only replaces the click. Turn it off with `{"env": {"CLAUDE_OFFICE_REMOTE_APPROVE": "0"}}` in `.claude/settings.local.json`. Plans waiting for approval can be read and approved there too (same as `/approve KEY` without notes). Only the dashboard page may do this (the backend listens on 127.0.0.1 and requires a header other sites cannot send), and `guard-bash.sh` stops Claude from calling those endpoints itself.
-- **`ticket-lock.sh`**: one ticket at a time (see [Workflow](#workflow)).
+- **`ticket-lock.sh`**: one ticket at a time (see [Workflow](#workflow)); a new task (`/ticket <description>`) waits for the open ticket too.
+- **`integrations.sh`**: at session start, tells Claude which of Jira, Confluence, GitLab and MongoDB have keys in `.env` (names only, never values), so unused services are skipped.
 - **Secrets**: commands that reference token variables (`$…_TOKEN`, `$…_PASSWORD`, `$…_MONGODB_URI`…) are blocked; tokens are only for the MCP servers.
 - **The guard rails cannot be changed through the shell** (`sed -i`, `cp`, `mv`, `chmod`, `rm` on `CLAUDE.md`, `.claude/settings*.json`, hooks, agents, commands, `.mcp.json`). Hooks are invoked as `bash "<path>"`, so they work even if a checkout loses the executable bit.
-- Hook tests: `make hooks-test` (226 cases).
+- Hook tests: `make hooks-test` (238 cases).
 
 ## AI Office dashboard
 A 3D low-poly farm showing every agent live (fed by `office-emit.sh`): each session is a barn named after its ticket, each agent a cow that walks to its desk, types, reads, visits the Jira board or the milk tanks (DB), and shows "! Needs you" when it waits for you. The page is in Vietnamese by default (VI / EN switch at the top), shows only the barn of the open ticket (toggle "One barn / All barns"), and has a "Waiting for you" list where you answer permission prompts and approve plans.
 
-Most of a ticket can be run from the page instead of the editor: type the key in the ticket box (runs `/ticket KEY`), then **Approve** (edits the plan like `/approve KEY`), **Approve & implement**, **Ship** or **Drop ticket** (these run the same slash command as Claude Code headless in the workspace; its permission prompts wait in the dashboard). The ticket view renders the plan, review, test report, summary and Jira comment, shows the code the ticket changed as a git-style diff, and keeps Claude's log with a box to answer it. A shipped ticket gets a cattle truck at its barn and a big green banner; a failed run or an API error sets the barn on fire with a red banner and an alarm. Finished barns can be cleared from the list.
+Most of a ticket can be run from the page instead of the editor: type the key in the ticket box (runs `/ticket KEY`) or describe the task in words (creates a local task `TASK-<time>`, no Jira needed), then **Approve** (edits the plan like `/approve KEY`), **Approve & implement**, **Ship** or **Drop ticket** (these run the same slash command as Claude Code headless in the workspace; its permission prompts wait in the dashboard). The ticket view renders the plan, review, test report, summary and Jira comment, shows the code the ticket changed as a git-style diff, and keeps Claude's log with a box to answer it. A shipped ticket gets a cattle truck at its barn and a big green banner; a failed run or an API error sets the barn on fire with a red banner and an alarm. Finished barns can be cleared from the list.
 ```bash
-make office                      # http://127.0.0.1:5173
+make office                      # backend :4317 + UI with live reload, http://127.0.0.1:5173
+make office-serve                # builds the UI once, the backend serves everything: http://127.0.0.1:4317
+make office-backend              # the backend alone, no build (serves the last UI build if there is one)
 tools/office/scripts/replay.sh   # demo without Claude Code
 ```
 Details: [tools/office/README.md](tools/office/README.md).
@@ -179,10 +208,11 @@ Put them in `.claude/settings.local.json` (gitignored), for example `{"disabledM
 | Every Bash command is blocked with "jq is missing" | install `jq` |
 | `make office` says Go is missing although it is installed | add `/usr/local/go/bin` to `PATH` |
 | An MCP server shows *Pending approval* | trust the folder when starting `claude`, or `claude mcp reset-project-choices` and start again |
-| `/mcp` shows `atlassian` or `gitlab` as failed | fill in the keys in `.env` (the error says which one is empty), check `uv` / `npx` are installed and the proxy settings, then `/mcp` → reconnect |
+| `/mcp` shows `atlassian` or `gitlab` as failed | fill in the keys in `.env` (the error says which one is empty), check `uv` / `npx` are installed and the proxy settings, then `/mcp` → reconnect. Not using that service? Leave its keys empty and add it to `"disabledMcpjsonServers"` in `.claude/settings.local.json` |
+| `/ticket ABC-123` says Jira is not set up | no Jira on this machine: describe the task instead, `/ticket <what to do>` |
 | `/mcp` shows `db` as failed | `AI_READONLY_MONGODB_URI` in `.env` is empty or wrong, or `npx` (Node ≥ 20.19) is missing; not using the DB? add `"disabledMcpjsonServers": ["db"]` to `.claude/settings.local.json` |
 | Claude does not see a repo | check that it was copied with its `.git` folder and sits at most 4 folders deep in `services/`, then start a new session and look at `.claude/context/repos.md` |
-| Shipping created no MR for a repo | the remote has no `dev`/`stg` branch, or `origin` is not on GitLab; see `.claude/work/<KEY>/ship-log.md` |
+| Shipping created no MR for a repo | GitLab is not set up (the report has links to open the MRs by hand), the remote has no `dev`/`stg` branch, or `origin` is not on GitLab; see `.claude/work/<KEY>/ship-log.md` |
 | The Jira comment was not posted | `READ_ONLY_MODE=true` in `.env`, or the Atlassian server is down; the text is in `.claude/work/<KEY>/jira-comment.md` |
 | `/ticket` says another ticket is still open | finish it (`/implement` ends with `/ship`, which closes it) or close it with `/drop KEY` |
 | A permission prompt takes up to a minute to appear in the terminal | a dashboard tab is open and waits for your answer there; answer it there, close the tab, or set `CLAUDE_OFFICE_REMOTE_APPROVE=0` |

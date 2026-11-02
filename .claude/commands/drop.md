@@ -1,6 +1,6 @@
 ---
 description: Close a ticket without shipping it (abandon or park it), so another ticket can start. Keeps its files.
-argument-hint: <JIRA-KEY> [reason]
+argument-hint: <KEY> [reason]
 disable-model-invocation: true
 ---
 

@@ -120,7 +120,8 @@ func (s *Server) runnerOrError(w http.ResponseWriter) *runner.Runner {
 	return s.opt.Runner
 }
 
-// startRun starts "/<command> <KEY> [notes]" in the workspace (the ticket box and its buttons).
+// startRun starts "/<command> <KEY> [notes]" in the workspace (the ticket box and its buttons). Instead of a key,
+// "/ticket" may get a task description: it becomes a local task (documents/TASK-<time>/task.md), no Jira needed.
 func (s *Server) startRun(w http.ResponseWriter, r *http.Request) {
 	if !s.userAction(w, r) {
 		return
@@ -133,13 +134,50 @@ func (s *Server) startRun(w http.ResponseWriter, r *http.Request) {
 		Command   string `json:"command"`
 		TicketKey string `json:"ticketKey"`
 		Notes     string `json:"notes"`
+		Task      string `json:"task"`
 	}
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 32<<10)).Decode(&in); err != nil {
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&in); err != nil {
 		http.Error(w, "invalid body", http.StatusBadRequest)
+		return
+	}
+	if in.Task != "" {
+		s.startTask(w, r, rn, in.Command, in.TicketKey, in.Task)
 		return
 	}
 	run, err := rn.Start(in.Command, in.TicketKey, in.Notes)
 	if err != nil {
+		runError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, run)
+}
+
+// startTask writes a new local task and runs "/ticket TASK-<time>" for it.
+func (s *Server) startTask(w http.ResponseWriter, r *http.Request, rn *runner.Runner, command, key, text string) {
+	if command != "ticket" || key != "" || s.opt.Workspace == "" {
+		runError(w, runner.ErrInvalid)
+		return
+	}
+	if !rn.Info().Enabled {
+		runError(w, runner.ErrDisabled)
+		return
+	}
+	if open := s.openTicket(); open != "" {
+		http.Error(w, "one ticket at a time: "+open+" is still open; ship it or drop it first", http.StatusConflict)
+		return
+	}
+	key, err := state.CreateTaskFile(s.opt.Workspace, text, approverName(r.Context(), s.opt.Workspace), "AI Office dashboard", s.opt.Now())
+	if err != nil {
+		code := http.StatusInternalServerError
+		if errors.Is(err, state.ErrBadTask) {
+			code = http.StatusBadRequest
+		}
+		http.Error(w, err.Error(), code)
+		return
+	}
+	run, err := rn.Start(command, key, "")
+	if err != nil {
+		_ = state.RemoveTaskFolder(s.opt.Workspace, key)
 		runError(w, err)
 		return
 	}

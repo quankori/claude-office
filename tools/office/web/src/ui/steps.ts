@@ -3,6 +3,29 @@ import type { DeskTab } from './desk';
 
 export const KEY_RE = /^[A-Z][A-Z0-9]+-[0-9]+$/;
 
+/** A local task: typed as a description instead of a Jira key (TASK-<YYYYMMDDHHMM>, no Jira behind it). */
+export const TASK_RE = /^TASK-[0-9]{12}$/;
+
+export function isTask(key: string): boolean {
+  return TASK_RE.test(key);
+}
+
+/** What was typed in the ticket box: a ticket key, a task description, or neither yet. */
+export type TicketInput =
+  | { kind: 'key'; key: string }
+  | { kind: 'task'; text: string }
+  | { kind: 'empty' | 'badKey' | 'short' };
+
+export function parseTicketInput(raw: string): TicketInput {
+  const text = raw.trim();
+  if (text === '') return { kind: 'empty' };
+  const key = text.toUpperCase();
+  if (KEY_RE.test(key)) return { kind: 'key', key };
+  if (!/\s/.test(text) && /^[A-Za-z][A-Za-z0-9]*-/.test(text)) return { kind: 'badKey' }; // a mistyped key
+  if ([...text].length < 8) return { kind: 'short' };
+  return { kind: 'task', text };
+}
+
 /** What the user can do with an open ticket; each step is a slash command (approve can also edit the plan file). */
 export type Step = 'approve' | 'approveRun' | 'implement' | 'ship' | 'replan' | 'drop';
 

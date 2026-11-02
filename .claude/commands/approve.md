@@ -1,6 +1,6 @@
 ---
 description: Approve a ticket's plan - apply the reviewer's notes if any, set Status APPROVED, and write approval.md.
-argument-hint: <JIRA-KEY> [notes]
+argument-hint: <KEY> [notes]
 disable-model-invocation: true
 ---
 

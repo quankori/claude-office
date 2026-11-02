@@ -1354,7 +1354,7 @@ code {
 }
 
 .new-ticket input {
-  width: 210px;
+  width: 270px;
   height: 30px;
   border: 0;
   outline: 0;
@@ -1371,6 +1371,74 @@ code {
   font-family: 'Inter', system-ui, sans-serif;
   font-weight: 400;
   letter-spacing: 0;
+}
+
+.new-ticket input {
+  transition: width 0.15s ease;
+}
+
+.new-ticket input:focus,
+.new-ticket.free input {
+  width: 400px;
+}
+
+/* a task description, not a key: plain text */
+.new-ticket.free input {
+  font-family: 'Inter', system-ui, sans-serif;
+  font-size: 14px;
+  font-weight: 500;
+  letter-spacing: 0;
+}
+
+.new-ticket input[readonly] {
+  cursor: pointer;
+}
+
+.task-pop {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  z-index: 70;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 480px;
+  padding: 14px;
+  border: 1px solid var(--border-2);
+  border-radius: 12px;
+  background: var(--panel);
+  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.5);
+  color: var(--text);
+  font-size: 13px;
+}
+
+.task-pop textarea {
+  min-height: 120px;
+  padding: 10px 12px;
+  border: 1px solid var(--border-2);
+  border-radius: 9px;
+  outline: 0;
+  background: var(--panel-2);
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.5;
+  resize: vertical;
+}
+
+.task-pop textarea:focus {
+  border-color: var(--blue);
+}
+
+.task-pop p {
+  margin: 0;
+  line-height: 1.45;
+}
+
+.task-pop-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
 }
 
 .ticket-key {
@@ -1568,6 +1636,25 @@ code {
 .ticket-pop .mono {
   margin-left: auto;
   font-size: 11.5px;
+}
+
+.ticket-title,
+.desk-title {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text);
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ticket-pop .ticket-title {
+  flex: 1;
+}
+
+.desk-title {
+  max-width: 420px;
+  color: var(--muted);
 }
 
 .tag-status.st-DROPPED {
