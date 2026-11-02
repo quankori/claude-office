@@ -45,6 +45,7 @@ var (
 // TicketInfo summarizes one ticket folder.
 type TicketInfo struct {
 	Key       string    `json:"key"`
+	Title     string    `json:"title,omitempty"`  // local tasks: the first line of documents/<KEY>/task.md
 	Status    string    `json:"status,omitempty"` // the plan's Status line, or DONE / DROPPED once closed
 	Open      bool      `json:"open"`             // has ticket.md or plan.md, and neither done.md nor dropped.md
 	Docs      []string  `json:"docs"`
@@ -66,19 +67,35 @@ func (s *Server) ticketDir(w http.ResponseWriter, key string) (string, bool) {
 	return filepath.Join(s.opt.Workspace, ".claude", "work", key), true
 }
 
-// getTickets lists the ticket folders: open ones first, then the most recently changed.
-func (s *Server) getTickets(w http.ResponseWriter, _ *http.Request) {
+// ticketInfos reads every ticket folder of the workspace.
+func (s *Server) ticketInfos() []TicketInfo {
 	out := []TicketInfo{}
-	open := ""
-	if s.opt.Workspace != "" {
-		entries, _ := os.ReadDir(filepath.Join(s.opt.Workspace, ".claude", "work"))
-		for _, e := range entries {
-			if !e.IsDir() || !keyRe.MatchString(e.Name()) {
-				continue
-			}
+	if s.opt.Workspace == "" {
+		return out
+	}
+	entries, _ := os.ReadDir(filepath.Join(s.opt.Workspace, ".claude", "work"))
+	for _, e := range entries {
+		if e.IsDir() && keyRe.MatchString(e.Name()) {
 			out = append(out, s.ticketInfo(e.Name()))
 		}
 	}
+	return out
+}
+
+// openTicket is the key of a ticket that is still open, or "" (one ticket at a time, like ticket-lock.sh).
+func (s *Server) openTicket() string {
+	for _, t := range s.ticketInfos() {
+		if t.Open {
+			return t.Key
+		}
+	}
+	return ""
+}
+
+// getTickets lists the ticket folders: open ones first, then the most recently changed.
+func (s *Server) getTickets(w http.ResponseWriter, _ *http.Request) {
+	out := s.ticketInfos()
+	open := ""
 	if spent, err := s.ticketUsage(out); err == nil {
 		for i := range out {
 			if u := spent[out[i].Key]; u != nil {
@@ -120,6 +137,7 @@ func (s *Server) ticketInfo(key string) TicketInfo {
 		}
 	}
 	t.Status, _ = state.ReadPlanStatusFile(s.opt.Workspace, key)
+	t.Title = state.ReadTaskTitle(s.opt.Workspace, key)
 	t.Open = (has["ticket"] || has["plan"]) && !has["done"] && !has["dropped"]
 	return t
 }

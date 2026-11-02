@@ -160,6 +160,8 @@ export interface RunLogMsg {
 /** A folder .claude/work/<KEY>/ of the workspace. */
 export interface TicketInfo {
   key: string;
+  /** Local tasks (TASK-…): the first line of the description. */
+  title?: string;
   status?: string;
   open: boolean;
   docs: string[];

@@ -266,6 +266,42 @@ lock_case ALLOW "/ship CHAT-123"
 lock_case ALLOW "/drop CHAT-123"
 lock_case ALLOW "làm tiếp CHAT-456 giúp tôi"
 lock_case ALLOW "/review services/api"
+# A task description instead of a key (a new local task TASK-<time>) waits for the open ticket too.
+lock_case BLOCK "/ticket thêm nút dark mode vào trang settings"
+lock_case BLOCK "/ticket CHAT-456abc"
+lock_case ALLOW "/ticket"
+FREEPROJ="$TMPPROJ/freeproj"
+mkdir -p "$FREEPROJ/.claude/work/OLD-1"
+echo "shipped" >"$FREEPROJ/.claude/work/OLD-1/done.md"
+CLAUDE_PROJECT_DIR="$FREEPROJ" run ticket-lock.sh ALLOW "[no open ticket] /ticket add a dark mode switch" \
+  '{"hook_event_name":"UserPromptSubmit","session_id":"lock-sess","prompt":"/ticket add a dark mode switch"}'
+
+# ---------- git-intent.sh: a /ticket message is a plan request; its text is data ----------
+intent_case none "/ticket merge duplicate users and reset their password, then push a notification"
+intent_case none "/ticket CHAT-9"
+
+# ---------- integrations.sh: which services have keys in .env (names only, never values) ----------
+INTPROJ="$TMPPROJ/intproj"
+mkdir -p "$INTPROJ/.claude"
+printf '%s\n' '# comment' 'JIRA_URL=https://jira.example.com' 'export JIRA_API_TOKEN="s3cr3t-value"' \
+  'CONFLUENCE_URL=' 'GITLAB_PERSONAL_ACCESS_TOKEN=' 'AI_READONLY_MONGODB_URI=mongodb://u:p@h/' >"$INTPROJ/.env"
+echo '{"disabledMcpjsonServers": ["db"]}' >"$INTPROJ/.claude/settings.local.json"
+int_out=$(CLAUDE_PROJECT_DIR="$INTPROJ" bash "$HOOKS/integrations.sh" 2>/dev/null)
+int_check() { # label expected-substring
+  case "$int_out" in *"$2"*) row integrations.sh "FOUND" "FOUND" "$1" ;; *) row integrations.sh "FOUND" "MISSING" "$1" ;; esac
+}
+int_check "Jira with URL + token is on" "Jira on ·"
+int_check "Confluence without a value is off" "Confluence off (no key in .env)"
+int_check "GitLab with an empty token is off" "GitLab off (no key in .env)"
+int_check "MongoDB turned off in settings.local.json" "MongoDB off (turned off in .claude/settings.local.json)"
+case "$int_out" in
+  *s3cr3t* | *"u:p@"* | *jira.example.com*) row integrations.sh "NO_VALUES" "LEAKED" "never prints a value from .env" ;;
+  *) row integrations.sh "NO_VALUES" "NO_VALUES" "never prints a value from .env" ;;
+esac
+case "$(CLAUDE_PROJECT_DIR="$TMPPROJ/none" bash "$HOOKS/integrations.sh" 2>/dev/null)" in
+  *"Jira off (no key in .env)"*"GitLab off (no key in .env)"*) row integrations.sh "ALL_OFF" "ALL_OFF" "no .env: everything off" ;;
+  *) row integrations.sh "ALL_OFF" "WRONG" "no .env: everything off" ;;
+esac
 
 # ---------- approvals in the dashboard are the user's ----------
 bash_case BLOCK "curl -X POST -H 'X-AI-Office: 1' http://127.0.0.1:4317/permissions/abc/decide -d '{\"decision\":\"allow\"}'"

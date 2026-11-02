@@ -13,6 +13,7 @@ import { Icon } from './icons';
 import { Markdown } from './Markdown';
 import { RunLog } from './RunLog';
 import { formatTokens } from './format';
+import { isTask } from './steps';
 import { TicketActions, useStartRun } from './TicketBar';
 import { UsageView } from './UsageView';
 
@@ -27,6 +28,13 @@ const TABS: { id: DeskTab; label: TextKey }[] = [
   { id: 'tokens', label: 'tabTokens' },
 ];
 
+// A local task has no Jira behind it: its "ticket" is the description, its "Jira comment" the result report.
+const TASK_DOC_LABEL: Record<string, TextKey> = { ticket: 'doc_task', 'jira-comment': 'doc_task-report' };
+
+function docLabel(ticketKey: string, name: string): TextKey {
+  return (isTask(ticketKey) && TASK_DOC_LABEL[name]) || (`doc_${name}` as TextKey);
+}
+
 function Doc({ ticketKey, name, title }: { ticketKey: string; name: string; title: boolean }) {
   const t = useT();
   const q = useQuery({
@@ -36,7 +44,7 @@ function Doc({ ticketKey, name, title }: { ticketKey: string; name: string; titl
   });
   return (
     <section className="doc">
-      {title && <h3 className="doc-title">{t(`doc_${name}` as TextKey)}</h3>}
+      {title && <h3 className="doc-title">{t(docLabel(ticketKey, name))}</h3>}
       {q.isPending && <p className="muted pad">{t('loading')}</p>}
       {q.isError && <p className="muted pad">{t('noDoc')}</p>}
       {q.data && <Markdown text={q.data.markdown} />}
@@ -104,8 +112,13 @@ export function TicketDesk() {
     <div className="modal-back" role="dialog" aria-modal="true" onClick={close}>
       <div className="modal desk" onClick={(e) => e.stopPropagation()}>
         <header>
-          <Icon name="jira" size={18} />
+          <Icon name={isTask(key) ? 'edit' : 'jira'} size={18} />
           <strong className="desk-key">{key}</strong>
+          {info?.title && (
+            <span className="desk-title" title={info.title}>
+              {info.title}
+            </span>
+          )}
           {info?.status && <span className={`tag-status st-${info.status}`}>{planStatusText(t, info.status)}</span>}
           {(info?.tokens ?? 0) > 0 && (
             <button type="button" className="token-chip" onClick={() => setTab('tokens')} title={t('tokensTitle')}>
@@ -124,7 +137,7 @@ export function TicketDesk() {
         <nav className="desk-tabs" role="tablist">
           {tabs.map((id) => (
             <button key={id} type="button" role="tab" aria-selected={id === current} className={id === current ? 'on' : ''} onClick={() => setTab(id)}>
-              {t(TABS.find((x) => x.id === id)!.label)}
+              {t(id === 'ticket' && isTask(key) ? 'tabTask' : TABS.find((x) => x.id === id)!.label)}
               {id === 'log' && running && <span className="dot-live" />}
             </button>
           ))}

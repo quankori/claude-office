@@ -232,6 +232,9 @@ td code { white-space: nowrap; }
 figure.diagram { margin: 16px 0 24px; padding: 16px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); overflow-x: auto; }
 figure.diagram svg { display: block; width: 100%; min-width: 720px; height: auto; color: var(--ink); }
 figure.diagram figcaption { margin-top: 10px; font-size: 0.88rem; color: var(--muted); max-width: 80ch; }
+figure.shot { margin: 16px 0 24px; }
+figure.shot img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 6px; }
+figure.shot figcaption { margin-top: 8px; font-size: 0.88rem; color: var(--muted); max-width: 80ch; }
 .diagram .box { fill: var(--surface); stroke: currentColor; stroke-width: 1.2; }
 .diagram .box.sys { fill: var(--accent-soft); stroke: var(--accent); }
 .diagram .box.gate { fill: var(--gate-soft); stroke: var(--gate); stroke-width: 1.6; }
@@ -266,7 +269,7 @@ footer { grid-column: 1 / -1; border-top: 1px solid var(--line); padding-top: 16
     <li><strong>7</strong> lệnh slash</li>
     <li><strong>1</strong> cổng duyệt do bạn nắm</li>
     <li><strong>3</strong> lớp bảo vệ database độc lập</li>
-    <li><strong>226</strong> test cho hook</li>
+    <li><strong>238</strong> test cho hook</li>
     <li>không bao giờ merge, không đụng vào dev/stg/sbx/prd</li>
     <li>multi-repo hoặc monorepo</li>
     <li>nông trại 3D low-poly realtime, bò làm việc thay bạn</li>
@@ -279,6 +282,7 @@ footer { grid-column: 1 / -1; border-top: 1px solid var(--line); padding-top: 16
     <li><a href="#overview">Đây là gì</a></li>
     <li><a href="#quick-start">Bắt đầu nhanh</a></li>
     <li><a href="#services">Kết nối Jira, Confluence, GitLab, Bruno</a></li>
+    <li><a href="#no-jira">Không dùng Jira hoặc GitLab</a></li>
     <li><a href="#repos">Đưa repo vào</a></li>
     <li><a href="#flow">Một ticket đi qua những bước nào</a></li>
     <li><a href="#commands">Các lệnh</a></li>
@@ -303,6 +307,11 @@ footer { grid-column: 1 / -1; border-top: 1px solid var(--line); padding-top: 16
     <div class="card"><h4>Rào chắn không phụ thuộc vào model</h4><p>Permission rule và hook chặn DB CLI, force push, file bí mật, lệnh ghi lên hạ tầng, và mọi lệnh git ghi mà bạn chưa yêu cầu. Chỉ một agent được đọc database, và phải đi qua ba lớp riêng biệt.</p></div>
   </div>
   <p>Mọi thứ Claude ghi ra file (plan, báo cáo, code, comment, commit message) đều bằng tiếng Anh. Khi trả lời, Claude dùng ngôn ngữ bạn đang viết.</p>
+  <p>Jira, Confluence, GitLab và MongoDB đều <strong>không bắt buộc</strong>: không có Jira thì bạn mô tả việc cần làm bằng lời thay cho mã ticket; không có GitLab thì bước ship dừng sau khi push (xem <a href="#no-jira">Không dùng Jira hoặc GitLab</a>).</p>
+  <figure class="shot">
+    <img src="screenshots/farm-vi.png" alt="Dashboard AI Office: mỗi phiên là một chuồng, mỗi agent là một con bò" loading="lazy">
+    <figcaption>Dashboard AI Office (dữ liệu demo từ <code>replay.sh</code>): bên trái là các phiên, giữa là chuồng của ticket đang mở với các agent đang làm, bên phải là luồng hoạt động.</figcaption>
+  </figure>
 </section>
 
 <section id="quick-start">
@@ -324,7 +333,7 @@ cp -R ~/work/acme services/   <span class="c"># thư mục project của bạn, 
 cp env.example .env</pre></div>
     </div></li>
     <li><div>
-      <p>Điền token Jira, Confluence, GitLab mà IT cấp vào <code>.env</code> (xem <a href="#services">Kết nối dịch vụ công ty</a>).</p>
+      <p>Điền token Jira, Confluence, GitLab mà IT cấp vào <code>.env</code> (xem <a href="#services">Kết nối dịch vụ công ty</a>). Dịch vụ nào không dùng thì để trống khoá của nó (xem <a href="#no-jira">Không dùng Jira hoặc GitLab</a>).</p>
     </div></li>
     <li><div>
       <p>Mở Claude ngay trong thư mục workspace (gõ <code>claude</code>, hoặc mở thư mục bằng VS Code) và chọn <em>Trust this folder</em>, để permission rule, hook và MCP server của dự án có hiệu lực. Gõ <code>/mcp</code> để kiểm tra các server <code>atlassian</code>, <code>gitlab</code> đã kết nối.</p>
@@ -333,11 +342,13 @@ cp env.example .env</pre></div>
     <li><div>
       <p>Tạo bản đồ service một lần, rồi bắt đầu với một ticket. Có tài liệu cho ticket (spec, API contract, ghi chú dạng <code>.md</code>) thì bỏ vào <code>documents/ABC-123/</code> trước; <code>/ticket</code> cũng tự tạo thư mục này.</p>
       <div class="code"><pre>/map-services
-/ticket ABC-123</pre></div>
+/ticket ABC-123
+<span class="c"># không có Jira: mô tả việc cần làm</span>
+/ticket Thêm nút dark mode vào trang settings</pre></div>
     </div></li>
     <li><div>
       <p>Kiểm tra máy, nhất là khi chuyển sang máy mới hay MacBook. Bộ test hook là phần quan trọng nhất, vì nó cho biết các guard có chạy đúng với bash và công cụ của máy đó không.</p>
-      <div class="code"><pre>bash .claude/hooks/tests/run-guard-tests.sh | tail -1   <span class="c"># phải ra: Total: 226 PASS, 0 FAIL</span>
+      <div class="code"><pre>bash .claude/hooks/tests/run-guard-tests.sh | tail -1   <span class="c"># phải ra: Total: 238 PASS, 0 FAIL</span>
 make -C tools/office test                               <span class="c"># Go test + Vitest + build</span></pre></div>
     </div></li>
   </ol>
@@ -367,8 +378,43 @@ make -C tools/office test                               <span class="c"># Go tes
   </ul>
 </section>
 
+<section id="no-jira">
+  <h2><span class="num">04</span>Không dùng Jira hoặc GitLab</h2>
+  <p>Mọi dịch vụ đều tuỳ chọn. Khoá nào trong <code>.env</code> để trống thì luồng làm việc bỏ qua dịch vụ đó. Mỗi lần mở phiên, hook <code>integrations.sh</code> báo cho Claude dịch vụ nào đã có khoá (chỉ xem khoá có được điền hay không, không bao giờ in giá trị), nên thiếu một dịch vụ được hiểu là "máy này không dùng", không phải lỗi.</p>
+  <h3>Không có Jira: gõ mô tả thay cho mã ticket</h3>
+  <p>Trong Claude Code hoặc ô ticket trên dashboard, gõ việc cần làm thay cho mã:</p>
+  <div class="code"><pre>/ticket Thêm nút dark mode vào trang settings. Lưu lựa chọn theo từng user.</pre></div>
+  <ul>
+    <li>Claude tạo một <strong>task riêng</strong> đặt tên theo thời điểm tạo, ví dụ <code>TASK-202611021437</code>, lưu nguyên văn mô tả vào <code>documents/TASK-202611021437/task.md</code> rồi lập plan như một ticket.</li>
+    <li>Có spec hay ghi chú thì bỏ thêm file <code>.md</code> vào thư mục đó, rồi chạy lại <code>/ticket TASK-202611021437</code> (hoặc bấm <strong>Lập lại plan</strong>) để plan dùng chúng.</li>
+    <li>Các bước sau giữ nguyên: <code>/approve TASK-…</code>, <code>/implement TASK-…</code>, vẫn mỗi lần một ticket hoặc task. Task không có comment Jira: báo cáo kết quả vẫn được ghi vào <code>.claude/work/&lt;KEY&gt;/jira-comment.md</code>, commit có dạng <code>feat: &lt;tóm tắt&gt;</code> (không kèm key).</li>
+    <li>Trên dashboard: gõ gì không phải mã ticket (<code>ABC-123</code>) thì thành task; nút mở rộng bên cạnh mở ô lớn để viết mô tả nhiều dòng (Ctrl+Enter để chạy).</li>
+  </ul>
+  <figure class="shot">
+    <img src="screenshots/ticket-box-task-vi.png" alt="Ô ticket trên dashboard với một câu mô tả task" loading="lazy">
+    <figcaption>Gõ một câu thay cho mã ticket: nút đổi thành <strong>Lập plan task</strong>.</figcaption>
+  </figure>
+  <figure class="shot">
+    <img src="screenshots/task-popover-vi.png" alt="Ô mô tả task nhiều dòng" loading="lazy">
+    <figcaption>Ô viết mô tả dài, không cần Jira.</figcaption>
+  </figure>
+  <figure class="shot">
+    <img src="screenshots/task-plan-vi.png" alt="Plan của một task riêng, chờ duyệt" loading="lazy">
+    <figcaption>Plan của task, sẵn sàng để duyệt: tab <strong>Task</strong> thay cho tab Ticket, tiêu đề lấy từ dòng đầu của mô tả.</figcaption>
+  </figure>
+  <h3>Không có GitLab: ship dừng sau khi push</h3>
+  <ul>
+    <li><code>/ship</code> (và cuối <code>/implement</code>) vẫn commit và push nhánh feature, rồi đưa link để bạn tự mở MR vào <code>dev</code> và <code>stg</code> (remote GitLab hoặc GitHub đều có link). Ticket vẫn được đóng.</li>
+    <li>Repo không có remote <code>origin</code>: chỉ commit ở máy.</li>
+    <li>Có token GitLab nhưng server không kết nối được: đó là lỗi, ticket vẫn mở để chạy lại <code>/ship KEY</code>.</li>
+  </ul>
+  <h3>Không có MongoDB</h3>
+  <p>Các DATA QUESTIONS trong plan để ngỏ, mọi thứ khác không đổi.</p>
+  <div class="callout info"><p>Muốn <code>/mcp</code> không báo server lỗi nữa thì tắt nó trên máy bạn trong <code>.claude/settings.local.json</code>: <code>{"disabledMcpjsonServers": ["gitlab", "db"]}</code>.</p></div>
+</section>
+
 <section id="repos">
-  <h2><span class="num">04</span>Đưa repo vào</h2>
+  <h2><span class="num">05</span>Đưa repo vào</h2>
   <p>Copy (hoặc move) thư mục project của bạn vào <code>services/</code>. Mọi thứ trong đó đều được gitignore, chỉ trừ file giữ chỗ <code>.gitkeep</code>. Không có script nào phải chạy: mỗi lần mở phiên, hook <code>repos-context.sh</code> tự tìm các repo git trong <code>services/</code>. Bố cục nào cũng được:</p>
   <div class="table-wrap"><table>
     <thead><tr><th>Bạn copy</th><th>Kết quả</th></tr></thead>
@@ -433,7 +479,7 @@ make -C tools/office test                               <span class="c"># Go tes
 </section>
 
 <section id="flow">
-  <h2><span class="num">05</span>Một ticket đi qua những bước nào</h2>
+  <h2><span class="num">06</span>Một ticket đi qua những bước nào</h2>
   <p>Một ticket đi qua hai giai đoạn. Ngăn giữa hai giai đoạn là một quyết định chỉ bạn mới đưa ra được.</p>
   <figure class="diagram">
     <svg viewBox="0 0 980 360" role="img" aria-label="Giai đoạn lập plan đi từ /ticket qua ticket-analyst, có thể thêm db-reader, tới plan chờ duyệt. Sau khi bạn duyệt, /implement cho QA viết test trước, backend và frontend làm song song, QA verify với tối đa ba vòng sửa, và compat review với tối đa hai vòng sửa.">
@@ -548,11 +594,11 @@ make -C tools/office test                               <span class="c"># Go tes
 </section>
 
 <section id="commands">
-  <h2><span class="num">06</span>Các lệnh</h2>
+  <h2><span class="num">07</span>Các lệnh</h2>
   <div class="table-wrap"><table>
     <thead><tr><th>Lệnh</th><th>Làm gì</th><th>Dừng khi</th></tr></thead>
     <tbody>
-      <tr><td><code>/ticket ABC-123</code></td><td>Lấy ticket, nhờ ticket-analyst lập plan, nhờ db-reader trả lời DATA QUESTIONS (nếu có), lập lại plan theo số liệu, rồi tóm tắt trong tối đa 20 dòng.</td><td>Plan đã được ghi. Lệnh này không tạo branch, không sửa code.</td></tr>
+      <tr><td><code>/ticket ABC-123</code><br><code>/ticket &lt;việc cần làm&gt;</code></td><td>Lấy ticket (hoặc, không có Jira, tạo task <code>TASK-&lt;giờ&gt;</code> từ câu mô tả), nhờ ticket-analyst lập plan, nhờ db-reader trả lời DATA QUESTIONS (nếu có), lập lại plan theo số liệu, rồi tóm tắt trong tối đa 20 dòng.</td><td>Plan đã được ghi. Lệnh này không tạo branch, không sửa code.</td></tr>
       <tr><td><code>/approve ABC-123 chọn phương án B</code></td><td>Áp ghi chú của bạn vào plan, đặt <code>Status: APPROVED</code>, ghi lại ai duyệt và lúc nào.</td><td>Ghi chú làm đổi phạm vi (thêm repo, chọn phương án chưa phân tích): lệnh từ chối và đề nghị lập lại plan.</td></tr>
       <tr><td><code>/implement ABC-123</code></td><td>Tạo <code>feature/ABC-123-&lt;slug&gt;</code> ở từng repo bị ảnh hưởng, chạy QA → dev song song → QA verify → review. Xanh hết thì ship: commit, push, MR vào <code>dev</code> và <code>stg</code>, comment vào ticket, rồi báo kết quả.</td><td>Chưa được duyệt, working tree chưa sạch, hết số vòng sửa, hay review không phải <code>APPROVE</code> (khi đó không ship). Branch hiện tại là nhánh dùng chung thì dừng trước khi commit.</td></tr>
       <tr><td><code>/drop ABC-123 [lý do]</code></td><td>Đóng một ticket mà không ship (bỏ ngang hoặc tạm gác) để mở được ticket khác. Plan, branch và thay đổi chưa commit vẫn giữ nguyên.</td><td>Ticket không tồn tại hoặc đã đóng.</td></tr>
@@ -565,7 +611,7 @@ make -C tools/office test                               <span class="c"># Go tes
 </section>
 
 <section id="team">
-  <h2><span class="num">07</span>Các agent</h2>
+  <h2><span class="num">08</span>Các agent</h2>
   <p>Model được ghi bằng alias (<code>opus</code>, <code>sonnet</code>, <code>haiku</code>), nên khi có phiên bản model mới thì tự dùng, không phải sửa gì.</p>
   <div class="table-wrap"><table>
     <thead><tr><th>Agent</th><th>Model · effort</th><th>Quyền</th><th>Việc</th></tr></thead>
@@ -583,7 +629,7 @@ make -C tools/office test                               <span class="c"># Go tes
 </section>
 
 <section id="safety">
-  <h2><span class="num">08</span>Cơ chế an toàn</h2>
+  <h2><span class="num">09</span>Cơ chế an toàn</h2>
   <p>Các luật không trông chờ vào việc model tự giác. Hook chạy trước mọi lần gọi tool, và một hook trả về exit code 2 sẽ chặn lời gọi đó, kể cả khi permission rule cho phép.</p>
   <figure class="diagram">
     <svg viewBox="0 0 980 300" role="img" aria-label="Mỗi lần gọi tool phải qua PreToolUse hook rồi tới permission rule trước khi chạy; lời gọi bị chặn được trả về cho Claude kèm lý do. Truy cập database phải qua ba lớp: hook guard-db, MCP server chế độ read-only, và user MongoDB chỉ đọc.">
@@ -698,12 +744,12 @@ make -C tools/office test                               <span class="c"># Go tes
     <div class="card"><h4>guard-bash.sh</h4><p>Tách lệnh theo đúng cách shell hiểu (có tính dấu nháy), và nhìn xuyên qua các wrapper <code>sudo</code>/<code>env</code>/<code>timeout</code>/<code>xargs</code>, đường dẫn tuyệt đối, <code>bash -c '…'</code>, <code>ssh host '…'</code> và heredoc được đưa cho shell. Heredoc chỉ chứa dữ liệu như <code>python3 - &lt;&lt;EOF</code> hay commit message qua <code>-F -</code> không bị coi là lệnh. Hook chặn DB CLI (kể cả qua <code>docker exec</code>, <code>ssh</code>, <code>kubectl</code>), force push (cả <code>+refspec</code>), <code>git clean -f</code>, <code>rm</code> đệ quy trên <code>/</code>, <code>~</code>, <code>*</code> hoặc thư mục cấp một, lệnh ghi lên cluster và hạ tầng, migration nhắm vào prod hay staging, đọc file bí mật, và in biến môi trường. Lệnh nhắc tới biến chứa token (<code>$…_TOKEN</code>, <code>$…_PASSWORD</code>…) cũng bị chặn. Thiếu <code>jq</code> thì nó chặn tất cả.</p></div>
     <div class="card"><h4>guard-db.sh</h4><p>Chỉ cho db-reader gọi, và chỉ các tool đọc: <code>find</code>, <code>aggregate</code>, <code>count</code>, <code>explain</code> và các tool xem metadata (collection, schema, index, dung lượng). Chặn mọi tool ghi, <code>connect</code>, <code>export</code>, <code>aggregate-db</code>, <code>mongodb-logs</code>. Chặn stage ghi <code>$out</code>, <code>$merge</code> và JavaScript chạy phía server (<code>$where</code>, <code>$function</code>, <code>$accumulator</code>) ở bất kỳ đâu trong tham số, kể cả pipeline bị gửi dưới dạng chuỗi. Có nghi ngờ là chặn.</p></div>
     <div class="card"><h4>readonly-bash.sh</h4><p>Chỉ áp cho compat-reviewer: chỉ được <code>cd</code>, git chỉ đọc, <code>go build ./...</code>/<code>vet</code>/<code>test</code>/<code>list</code> và các lệnh lọc text sau pipe. Không redirect, không <code>$(…)</code>, không chạy nền, không <code>go test -exec</code>.</p></div>
-    <div class="card"><h4>Đã có test</h4><p><code>make hooks-test</code> chạy 226 case: 70 lệnh shell, 22 lệnh chỉ đọc (chạy không cần hỏi hay vẫn hỏi), 8 file guard rail cho <code>guard-edit.sh</code>, 38 tình huống git ghi (kể cả nhánh dùng chung), 19 lời gọi MCP tới GitLab/Jira, 18 câu prompt cho git-intent, 8 câu cho luật một ticket, 26 lời gọi MongoDB, 12 lệnh của reviewer, và 5 case cho event feed, formatter và hook duyệt quyền. Chạy lại mỗi khi bạn sửa hook.</p></div>
+    <div class="card"><h4>Đã có test</h4><p><code>make hooks-test</code> chạy 238 case: 70 lệnh shell, 22 lệnh chỉ đọc (chạy không cần hỏi hay vẫn hỏi), 8 file guard rail cho <code>guard-edit.sh</code>, 38 tình huống git ghi (kể cả nhánh dùng chung), 19 lời gọi MCP tới GitLab/Jira, 20 câu prompt cho git-intent, 12 câu cho luật một ticket (kể cả task mô tả bằng lời), 26 lời gọi MongoDB, 12 lệnh của reviewer, 6 case cho <code>integrations.sh</code> (không lộ giá trị trong <code>.env</code>), và 5 case cho event feed, formatter và hook duyệt quyền. Chạy lại mỗi khi bạn sửa hook.</p></div>
   </div>
 </section>
 
 <section id="dashboard">
-  <h2><span class="num">09</span>Dashboard AI Office</h2>
+  <h2><span class="num">10</span>Dashboard AI Office</h2>
   <p>Một nông trại 3D low-poly trên trình duyệt, cho thấy từng agent đang làm gì ngay lúc này. Mỗi phiên Claude Code là một <strong>chuồng bò</strong> màu đỏ, mỗi agent là <strong>một con bò</strong>. Bò đầu đàn (phiên chính) đội mũ rơm, đeo chuông vàng; bò trợ lý quàng khăn theo màu vai trò. Bò đi từ cửa chuồng vào, ngồi trên kiện rơm gõ laptop, đứng ở bảng Jira hoặc ở bồn sữa (database), ra máng cỏ khi nghỉ, và hiện thẻ đỏ "! Needs you" khi cần bạn. Xung quanh là ruộng, cối xay gió, silo, ao có vịt, gà chạy lăng xăng, có cả ngày và đêm. Mọi mô hình đều dựng bằng code, không dùng file ảnh hay model nào.</p>
   <ul>
     <li><strong>Bên trái, Barns:</strong> danh sách phiên với trạng thái (đang làm, cần bạn, đang nghỉ), việc bò đầu đàn đang làm và các bò trợ lý. Bấm một phiên để camera bay tới chuồng đó.</li>
@@ -724,7 +770,7 @@ make -C tools/office test                               <span class="c"># Go tes
   </ul>
   <h3>Làm cả ticket trên dashboard, ít phải mở VS Code</h3>
   <ul>
-    <li><strong>Ô nhập ticket</strong> (thanh trên cùng): gõ mã, ví dụ <code>ABC-123</code>, bấm <strong>Lập plan</strong>: dashboard chạy <code>/ticket ABC-123</code>. Khi ticket đang mở, thanh này hiện trạng thái và bước tiếp theo: <strong>Duyệt</strong>, <strong>Duyệt &amp; implement</strong>, <strong>Implement &amp; ship</strong>, <strong>Ship</strong>, <strong>Lập lại plan</strong>, <strong>Bỏ ticket</strong>. Các bước commit, push, mở MR đều hỏi lại "Chạy nhé?" trước. Nút <strong>Ticket</strong> liệt kê mọi ticket đã làm.</li>
+    <li><strong>Ô nhập ticket</strong> (thanh trên cùng): gõ mã, ví dụ <code>ABC-123</code>, bấm <strong>Lập plan</strong>: dashboard chạy <code>/ticket ABC-123</code>. Không có Jira thì gõ một câu mô tả việc cần làm: dashboard tạo task <code>TASK-&lt;giờ&gt;</code> với thư mục <code>documents/TASK-&lt;giờ&gt;/</code> rồi lập plan (xem <a href="#no-jira">Không dùng Jira hoặc GitLab</a>). Khi ticket đang mở, thanh này hiện trạng thái và bước tiếp theo: <strong>Duyệt</strong>, <strong>Duyệt &amp; implement</strong>, <strong>Implement &amp; ship</strong>, <strong>Ship</strong>, <strong>Lập lại plan</strong>, <strong>Bỏ ticket</strong>. Các bước commit, push, mở MR đều hỏi lại "Chạy nhé?" trước. Nút <strong>Ticket</strong> liệt kê mọi ticket đã làm.</li>
     <li><strong>Cách chạy:</strong> mỗi nút (trừ Duyệt) chạy Claude Code ở chế độ headless trong workspace với đúng slash command đó, như bạn tự gõ: <code>ticket-lock.sh</code> vẫn giữ mỗi lần một ticket, <code>git-intent.sh</code> chỉ cho commit/push/MR với <code>/implement</code> và <code>/ship</code>, mọi guard vẫn chạy. Hộp hỏi quyền của lần chạy hiện ở "Chờ bạn duyệt" và chờ tới 30 phút (không có terminal để hỏi lại); không trả lời thì coi như từ chối. Mỗi lúc chỉ một lần chạy; nút <strong>Dừng</strong> tắt nó.</li>
     <li><strong>Trang ticket</strong> (bấm mã ticket, một thông báo, hoặc một ticket trong danh sách): tab Ticket, Plan, <strong>Code thay đổi</strong> (từng repo trong <code>state.md</code>: danh sách file với số dòng +/−, bấm vào file xem diff kiểu git có số dòng cũ/mới, gồm cả file chưa commit và file mới khi đang ở nhánh của ticket), Test, Review, Kết quả (tóm tắt, nhật ký ship, comment Jira), <strong>Token</strong> (ticket tốn bao nhiêu token: input mới, output, ghi cache, đọc cache, số lần gọi model, chia theo từng agent và model; tổng cũng hiện trên thanh ticket và danh sách ticket) và <strong>Nhật ký Claude</strong>: Claude nói gì, dùng tool nào, câu trả lời cuối, hộp hỏi quyền, và ô <strong>Trả lời Claude</strong> khi nó hỏi bạn (lần trả lời chạy tiếp đúng phiên đó).</li>
     <li><strong>Chuồng theo ticket:</strong> tên chuồng là mã ticket (không còn tên thư mục). Nút × trên mỗi chuồng để dọn chuồng đó (chuồng đang chạy thì là nút Dừng); <strong>Dọn N chuồng xong</strong> xoá các chuồng đã kết thúc, đã im lâu, hoặc ticket đã ship / đã bỏ. Restart backend thì chuồng đã dọn vẫn không quay lại.</li>
@@ -739,7 +785,9 @@ make -C tools/office test                               <span class="c"># Go tes
       <tr><td><code>OFFICE_RUN_PERMISSION_MODE</code></td><td><code>acceptEdits</code></td><td>sửa file trong workspace không hỏi (guard rail vẫn hỏi); <code>default</code> để hỏi mọi lần sửa</td></tr>
     </tbody>
   </table></div>
-  <div class="code"><pre>make office                      <span class="c"># backend :4317 + giao diện http://127.0.0.1:5173</span>
+  <div class="code"><pre>make office                      <span class="c"># backend :4317 + giao diện (tự reload) http://127.0.0.1:5173</span>
+make office-serve                <span class="c"># build giao diện một lần, backend phục vụ tất cả: http://127.0.0.1:4317</span>
+make office-backend              <span class="c"># chỉ chạy backend, không build (dùng bản build gần nhất nếu có)</span>
 tools/office/scripts/replay.sh   <span class="c"># demo: 2 session, đủ 6 agent, không cần Claude Code</span></pre></div>
   <figure class="diagram">
     <svg viewBox="0 0 980 170" role="img" aria-label="Hook của Claude Code gọi office-emit, script này gửi event đã lọc tới backend Go; backend giữ state trong bộ nhớ, lưu lịch sử vào SQLite và đẩy thay đổi tới trình duyệt qua SSE.">
@@ -795,7 +843,7 @@ tools/office/scripts/replay.sh   <span class="c"># demo: 2 session, đủ 6 agen
 </section>
 
 <section id="reference">
-  <h2><span class="num">10</span>File và cấu hình</h2>
+  <h2><span class="num">11</span>File và cấu hình</h2>
   <div class="code tree"><pre>CLAUDE.md                      <span class="c">luật của Orchestrator</span>
 .mcp.json                      <span class="c">atlassian · gitlab · db, không chứa secret</span>
 env.example                    <span class="c">mẫu cho .env: token Jira, Confluence, GitLab, URI MongoDB</span>
@@ -826,7 +874,7 @@ docs/ai-office-guide.html      <span class="c">trang này</span></pre></div>
 </section>
 
 <section id="customize-it">
-  <h2><span class="num">11</span>Tuỳ chỉnh</h2>
+  <h2><span class="num">12</span>Tuỳ chỉnh</h2>
   <ul>
     <li><strong>Tuỳ chỉnh cá nhân</strong> đặt trong <code>.claude/settings.local.json</code> (gitignored), ví dụ tắt một MCP server hay tắt việc gửi event cho dashboard trên máy bạn. Token để trong <code>.env</code>.</li>
     <li><strong>Ngôn ngữ:</strong> file luôn ghi bằng tiếng Anh, còn câu trả lời theo ngôn ngữ của bạn; cả hai chỉ là một dòng trong <code>CLAUDE.md</code>.</li>
@@ -835,7 +883,7 @@ docs/ai-office-guide.html      <span class="c">trang này</span></pre></div>
 </section>
 
 <section id="troubleshooting">
-  <h2><span class="num">12</span>Xử lý sự cố</h2>
+  <h2><span class="num">13</span>Xử lý sự cố</h2>
   <div class="table-wrap"><table>
     <thead><tr><th>Triệu chứng</th><th>Cách xử lý</th></tr></thead>
     <tbody>
@@ -843,7 +891,9 @@ docs/ai-office-guide.html      <span class="c">trang này</span></pre></div>
       <tr><td>Claude không thấy một repo</td><td>Kiểm tra repo được copy kèm thư mục <code>.git</code> và nằm sâu tối đa bốn cấp trong <code>services/</code>, rồi mở phiên mới và xem <code>.claude/context/repos.md</code>.</td></tr>
       <tr><td>Claude không chịu commit dù bạn đã đồng ý ở tin trước</td><td>Đúng thiết kế: hãy nói rõ trong chính tin nhắn này, ví dụ "commit giúp tôi" hoặc "commit và push".</td></tr>
       <tr><td>MCP server hiện <em>Pending approval</em></td><td>Trust thư mục khi mở Claude, hoặc chạy <code>claude mcp reset-project-choices</code> rồi mở lại.</td></tr>
-      <tr><td><code>/mcp</code> báo <code>atlassian</code> hay <code>gitlab</code> lỗi</td><td>Điền đủ khoá trong <code>.env</code> (thông báo lỗi nói rõ khoá nào đang trống), kiểm tra đã cài <code>uv</code> / <code>npx</code> và proxy, rồi <code>/mcp</code> → kết nối lại.</td></tr>
+      <tr><td><code>/mcp</code> báo <code>atlassian</code> hay <code>gitlab</code> lỗi</td><td>Điền đủ khoá trong <code>.env</code> (thông báo lỗi nói rõ khoá nào đang trống), kiểm tra đã cài <code>uv</code> / <code>npx</code> và proxy, rồi <code>/mcp</code> → kết nối lại. Không dùng dịch vụ đó thì để trống khoá và thêm nó vào <code>"disabledMcpjsonServers"</code> trong <code>.claude/settings.local.json</code>.</td></tr>
+      <tr><td><code>/ticket ABC-123</code> báo chưa cài Jira</td><td>Máy này không dùng Jira: gõ mô tả thay cho mã, <code>/ticket &lt;việc cần làm&gt;</code>.</td></tr>
+      <tr><td>Ship xong mà không có MR</td><td>Chưa cài GitLab: báo cáo ship có link để bạn tự mở MR. Xem thêm <code>.claude/work/&lt;KEY&gt;/ship-log.md</code>.</td></tr>
       <tr><td><code>/mcp</code> báo <code>db</code> lỗi</td><td><code>AI_READONLY_MONGODB_URI</code> trong <code>.env</code> đang trống hoặc sai, hoặc chưa có <code>npx</code> (Node 20.19 trở lên). Không dùng DB thì thêm <code>"disabledMcpjsonServers": ["db"]</code> vào <code>.claude/settings.local.json</code>.</td></tr>
       <tr><td><code>make office</code> báo thiếu Go</td><td>Thêm <code>/usr/local/go/bin</code> vào <code>PATH</code> (cần Go 1.26 trở lên).</td></tr>
       <tr><td><code>/ticket</code> báo đang có ticket khác mở</td><td>Làm xong ticket đó (<code>/implement</code> kết thúc bằng <code>/ship</code>, ship xong là đóng), hoặc đóng nó bằng <code>/drop KEY</code>.</td></tr>

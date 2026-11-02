@@ -1,7 +1,7 @@
 # Plan {{KEY}}: {{Ticket title}}
 
 Status: WAITING_APPROVAL
-Ticket: {{Jira link}}
+Ticket: {{Jira link | local task, no Jira: documents/KEY/task.md}}
 Author: ticket-analyst · {{YYYY-MM-DD}}
 Sources: .claude/work/{{KEY}}/ticket.md{{, documents/KEY/<file>.md ...}}{{, data-answers.md}}
 

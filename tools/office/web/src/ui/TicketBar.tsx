@@ -1,7 +1,7 @@
 // The ticket box in the top bar: type a key to plan it, then approve, implement and ship it from here. Each button
 // runs the same slash command as in Claude Code (one ticket at a time; the hooks still guard every step).
 import { useState, type FormEvent, type ReactNode } from 'react';
-import { approvePlan, startRun, stopRun } from '../api/client';
+import { approvePlan, startRun, startTaskRun, stopRun } from '../api/client';
 import { planStatusText, useT, type TextKey } from '../i18n';
 import { enableAlerts } from '../notify';
 import { useTickets } from '../queries/tickets';
@@ -11,29 +11,31 @@ import { useNow } from '../useHeldValue';
 import { useDesk } from './desk';
 import { formatDuration, formatTokens } from './format';
 import { Icon } from './icons';
-import { defaultTab, implemented, KEY_RE, nextSteps, type Step } from './steps';
+import { defaultTab, implemented, isTask, nextSteps, parseTicketInput, type Step } from './steps';
 
 /** Starts a run and turns on sound + notifications (the click is the gesture browsers require). */
 export function useStartRun() {
   const t = useT();
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
-  const start = async (command: RunCommand, key: string, notes = '') => {
+  const launch = async (begin: () => Promise<RunView | null>) => {
     setPending(true);
     setError(null);
     const st = useOfficeStore.getState();
     if (!st.alertsOn) void enableAlerts().then(st.setAlertsOn, () => {});
     try {
-      await startRun(command, key, notes);
-      return true;
+      return { ok: true, run: await begin() };
     } catch (e) {
       setError(t('startFailed', { msg: e instanceof Error ? e.message : String(e) }));
-      return false;
+      return { ok: false, run: null };
     } finally {
       setPending(false);
     }
   };
-  return { start, error, setError, pending };
+  const start = async (command: RunCommand, key: string, notes = '') => (await launch(() => startRun(command, key, notes))).ok;
+  /** Plans a local task from a description; resolves to its new key, or null when it did not start. */
+  const startTask = async (text: string) => (await launch(() => startTaskRun(text))).run?.ticketKey ?? null;
+  return { start, startTask, error, setError, pending };
 }
 
 /** A button that asks "sure?" in a small popover before acting. */
@@ -100,6 +102,7 @@ export function TicketActions({ ticket, workspace, compact = false }: { ticket: 
   const setPlans = useOfficeStore((s) => s.setPlans);
   const { start, error, setError, pending } = useStartRun();
   const key = ticket.key;
+  const task = isTask(key);
   const blocked = !runner.enabled || busy || pending;
   const why = !runner.enabled ? t('runsOff', { why: runner.problem ?? '' }) : undefined;
 
@@ -129,7 +132,7 @@ export function TicketActions({ ticket, workspace, compact = false }: { ticket: 
             className="btn ok"
             disabled={blocked}
             title={why}
-            question={t('confirmImplement')}
+            question={t(task ? 'confirmImplementTask' : 'confirmImplement')}
             onConfirm={() => void approve().then((ok) => ok && start('implement', key))}
           >
             {t(LABEL[step])}
@@ -143,7 +146,7 @@ export function TicketActions({ ticket, workspace, compact = false }: { ticket: 
             className={step === 'ship' || !implemented(ticket) ? 'btn ok' : 'btn'}
             disabled={blocked}
             title={why}
-            question={t(step === 'ship' ? 'confirmShip' : 'confirmImplement')}
+            question={t(step === 'ship' ? (task ? 'confirmShipTask' : 'confirmShip') : task ? 'confirmImplementTask' : 'confirmImplement')}
             onConfirm={() => void start(step, key)}
           >
             {t(LABEL[step])}
@@ -151,7 +154,13 @@ export function TicketActions({ ticket, workspace, compact = false }: { ticket: 
         );
       case 'replan':
         return ticket.status ? (
-          <ConfirmButton key={step} disabled={blocked} title={why} question={t('confirmReplan')} onConfirm={() => void start('ticket', key)}>
+          <ConfirmButton
+            key={step}
+            disabled={blocked}
+            title={why}
+            question={task ? t('confirmReplanTask', { key }) : t('confirmReplan')}
+            onConfirm={() => void start('ticket', key)}
+          >
             {t(LABEL[step])}
           </ConfirmButton>
         ) : (
@@ -218,46 +227,102 @@ function RunChip({ run }: { run: RunView }) {
   );
 }
 
+/** The ticket box: a Jira key runs /ticket KEY; any other text becomes a local task (TASK-<time>, no Jira). */
 function NewTicket({ openKey }: { openKey?: string } = {}) {
   const t = useT();
   const runner = useOfficeStore((s) => s.runner);
   const busy = useOfficeStore((s) => activeRun(s.runs) !== undefined);
   const openDesk = useDesk((s) => s.open);
-  const [key, setKey] = useState('');
-  const { start, error, setError, pending } = useStartRun();
+  const [text, setText] = useState('');
+  const [long, setLong] = useState(false); // the box for a longer, multi-line description
+  const { start, startTask, error, setError, pending } = useStartRun();
+  const input = parseTicketInput(text);
+  const multiline = text.includes('\n');
 
-  const submit = async (e: FormEvent) => {
-    e.preventDefault();
-    const k = key.trim().toUpperCase();
-    if (!KEY_RE.test(k)) {
-      setError(t('badKey'));
-      return;
+  const submit = async (e?: FormEvent) => {
+    e?.preventDefault();
+    switch (input.kind) {
+      case 'empty':
+        return;
+      case 'badKey':
+        setError(t('badKey'));
+        return;
+      case 'short':
+        setError(t('taskTooShort'));
+        return;
+      case 'key':
+        if (await start('ticket', input.key)) {
+          setText('');
+          openDesk(input.key, 'log');
+        }
+        return;
+      case 'task': {
+        const key = await startTask(input.text);
+        if (key) {
+          setText('');
+          setLong(false);
+          openDesk(key, 'log');
+        }
+      }
     }
-    if (await start('ticket', k)) {
-      setKey('');
-      openDesk(k, 'log');
-    }
+  };
+  const edit = (value: string) => {
+    setText(value);
+    setError(null);
   };
   const disabled = !runner.enabled || busy || pending || !!openKey;
   const title = !runner.enabled ? t('runsOff', { why: runner.problem ?? '' }) : openKey ? t('oneAtATime', { key: openKey }) : t('makePlanHint');
+  const free = input.kind === 'task' || input.kind === 'short';
   return (
-    <form className="new-ticket" onSubmit={(e) => void submit(e)} title={title}>
-      <Icon name="jira" size={16} />
+    <form className={`new-ticket${free ? ' free' : ''}`} onSubmit={(e) => void submit(e)} title={title}>
+      <Icon name={free ? 'edit' : 'jira'} size={16} />
       <input
-        value={key}
-        onChange={(e) => {
-          setKey(e.target.value.toUpperCase());
-          setError(null);
-        }}
+        value={multiline ? text.split('\n')[0] + ' …' : text}
+        readOnly={multiline}
+        onClick={() => multiline && setLong(true)}
+        onChange={(e) => edit(e.target.value)}
         placeholder={t('ticketPlaceholder')}
         disabled={disabled}
         spellCheck={false}
         aria-label={t('ticketPlaceholder')}
       />
-      <button type="submit" className="btn ok" disabled={disabled || key.trim() === ''}>
-        {t('makePlan')}
+      <button type="button" className="icon-btn" disabled={disabled} title={t('writeTask')} aria-label={t('writeTask')} onClick={() => setLong(!long)}>
+        <Icon name="expand" size={14} />
       </button>
-      {error && <span className="bar-error">{error}</span>}
+      <button type="submit" className="btn ok" disabled={disabled || input.kind === 'empty'}>
+        {t(input.kind === 'task' ? 'makeTaskPlan' : 'makePlan')}
+      </button>
+      {long && (
+        <>
+          <span className="pop-back" onClick={() => setLong(false)} />
+          <div className="task-pop" role="dialog" aria-label={t('taskBoxTitle')}>
+            <strong>{t('taskBoxTitle')}</strong>
+            <textarea
+              autoFocus
+              rows={6}
+              value={text}
+              onChange={(e) => edit(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) void submit();
+                if (e.key === 'Escape') setLong(false);
+              }}
+              placeholder={t('taskPlaceholder')}
+              disabled={disabled}
+            />
+            <p className="muted tiny">{t('taskBoxHint')}</p>
+            {error && <p className="error tiny">{error}</p>}
+            <span className="task-pop-actions">
+              <button type="button" className="btn small" onClick={() => setLong(false)}>
+                {t('close')}
+              </button>
+              <button type="submit" className="btn small ok" disabled={disabled || input.kind === 'empty'}>
+                {t(input.kind === 'key' ? 'makePlan' : 'makeTaskPlan')}
+              </button>
+            </span>
+          </div>
+        </>
+      )}
+      {error && !long && <span className="bar-error">{error}</span>}
     </form>
   );
 }
@@ -287,6 +352,11 @@ function TicketList({ list }: { list: TicketInfo[] }) {
                   }}
                 >
                   <strong>{tk.key}</strong>
+                  {tk.title && (
+                    <span className="ticket-title" title={tk.title}>
+                      {tk.title}
+                    </span>
+                  )}
                   <span className={`tag-status st-${tk.status ?? ''}`}>{tk.status ? planStatusText(t, tk.status) : t('statusNoPlan')}</span>
                   {tk.tokens > 0 && <span className="token-chip small">{formatTokens(tk.tokens)}</span>}
                   <span className="muted mono">{new Date(tk.updatedAt).toLocaleString([], { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false })}</span>
@@ -313,8 +383,13 @@ export function TicketBar() {
   else if (open)
     main = (
       <div className="open-ticket">
-        <button type="button" className="ticket-key" onClick={() => openDesk(open.key, defaultTab(open))} title={t('openTheTicket')}>
-          <Icon name="jira" size={15} />
+        <button
+          type="button"
+          className="ticket-key"
+          onClick={() => openDesk(open.key, defaultTab(open))}
+          title={open.title ? `${open.title}\n${t('openTheTicket')}` : t('openTheTicket')}
+        >
+          <Icon name={isTask(open.key) ? 'edit' : 'jira'} size={15} />
           <strong>{open.key}</strong>
           <span className={`tag-status st-${open.status ?? ''}`}>{open.status ? planStatusText(t, open.status) : t('statusNoPlan')}</span>
           {open.tokens > 0 && <span className="token-chip small">{t('tokensShort', { n: formatTokens(open.tokens) })}</span>}
