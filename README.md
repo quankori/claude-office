@@ -217,3 +217,7 @@ Put them in `.claude/settings.local.json` (gitignored), for example `{"disabledM
 | `/ticket` says another ticket is still open | finish it (`/implement` ends with `/ship`, which closes it) or close it with `/drop KEY` |
 | A permission prompt takes up to a minute to appear in the terminal | a dashboard tab is open and waits for your answer there; answer it there, close the tab, or set `CLAUDE_OFFICE_REMOTE_APPROVE=0` |
 | A hook blocks something legitimate | read the reason on stderr; add a case to `.claude/hooks/tests/run-guard-tests.sh`, then adjust the hook |
+
+## License
+
+[MIT](LICENSE). Jira, Confluence, GitLab and MongoDB are reached through third-party MCP servers (`mcp-atlassian`, `@zereight/mcp-gitlab`, `mongodb-mcp-server`) that `uvx` / `npx` download at run time under their own licenses; Claude Code needs your own Claude account.
