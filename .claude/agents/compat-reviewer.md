@@ -31,7 +31,7 @@ Scope: KEY + repo paths, or a list of repo paths (from `.claude/context/repos.md
 4. Review every change; read surrounding code for context as needed.
 
 ## Checklist
-1. **API contract**: removed/renamed/retyped/repurposed fields, status codes, stricter validation, pagination, error format. Grep **every consumer under `services/`**, including frontends (API clients, types, query hooks) and generated gRPC clients.
+1. **API contract**: removed/renamed/retyped/repurposed fields, status codes, stricter validation, pagination, error format. Grep **every consumer in every repo path of `.claude/context/repos.md`** (one path per search: Grep skips folders linked into `services/` when it searches `services/` as a whole), including frontends (API clients, types, query hooks) and generated gRPC clients.
 2. **Event schema**: new producer ↔ old consumer and old producer ↔ new consumer; new required fields; changed topic/key; idempotency on retry/replay.
 3. **Migrations**: DROP/RENAME during a rolling deploy (old code still running), new NOT NULL without default, column type changes, locks on large tables (ALTER, non-CONCURRENTLY indexes, single-transaction backfills), whether down/rollback works and loses data.
 4. **Data loss**: wrong or missing WHERE on UPDATE/DELETE, zero values overwriting data on partial updates, multi-step writes without a transaction, races (read-modify-write without locking, missing unique constraints), cascading deletes.

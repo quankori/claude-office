@@ -1,4 +1,4 @@
-# Your code: copy your project folder (or the repos) into services/. Only the placeholder is committed.
+# Your code: link your project folder into services/ with `make import`, or copy it there. Only the placeholder is committed.
 /services/*
 !/services/.gitkeep
 

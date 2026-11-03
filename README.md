@@ -1,6 +1,6 @@
 # AI Office for Claude Code
 
-A ready-made Claude Code workspace for a team that ships many services. The main session acts as the **Orchestrator**: it hands work to six specialist subagents, keeps an approval gate between analysis and code, and only ships (commit, push, merge requests into `dev` and `stg`, a result comment on the Jira ticket) when tests and review are green. It never merges. Clone it, copy your project folder into `services/`, put your tokens in `.env`, and it works; no committed file needs editing and there is nothing to run first.
+A ready-made Claude Code workspace for a team that ships many services. The main session acts as the **Orchestrator**: it hands work to six specialist subagents, keeps an approval gate between analysis and code, and only ships (commit, push, merge requests into `dev` and `stg`, a result comment on the Jira ticket) when tests and review are green. It never merges. Clone it, link your project folder into `services/` with `make import` (or copy it there), put your tokens in `.env`, and it works; no committed file needs editing and there is nothing to run first.
 
 Requirements: a Claude account (Max/Pro, signed in with `claude`, no API key), `git`, `jq`, `curl`; plus `go` (≥ 1.26), `node`, and `uv` for the parts that use them. Jira, Confluence, GitLab and MongoDB are all optional: without Jira you describe the work in words instead of giving a ticket key, and without GitLab shipping stops after the push (see [Without Jira or GitLab](#without-jira-or-gitlab)).
 
@@ -22,9 +22,9 @@ The same screens in Vietnamese (the dashboard's default language) are in [`docs/
 | Templates | `.claude/templates/` | plan, review report, Jira result comment |
 | Permissions + hooks | `.claude/settings.json`, `.claude/hooks/` | allow/ask/deny rules, Bash and database guards, git-write gate, formatter, repo discovery, event feed |
 | MCP servers | `.mcp.json` + your `.env` | Jira + Confluence, GitLab (writes only through `guard-mcp.sh`), read-only MongoDB |
-| Your code | `services/` | copy your project folder here (only `.gitkeep` is committed) |
+| Your code | `services/` | link your project folder here with `make import`, or copy it (only `.gitkeep` is committed) |
 | Ticket documents | `documents/<KEY>/` | specs, API contracts, notes (`.md`) for one ticket; Claude reads them all (only `.gitkeep` is committed) |
-| Two helpers | `scripts/` | `mcp-run.sh` (gives each MCP server its tokens from `.env`), `db/readonly-user.js` (read-only MongoDB user) |
+| Helpers | `scripts/` | `import-services.sh` (`make import`: links your code into `services/`), `mcp-run.sh` (gives each MCP server its tokens from `.env`), `db/readonly-user.js` (read-only MongoDB user) |
 | AI Office dashboard | `tools/office/` | a 3D low-poly farm (each session a barn, each agent a cow), in Vietnamese or English; type a ticket key or describe a task to plan it, then approve, implement and ship from there; read plans, reviews and the code diff; answer permission prompts |
 
 ## Quick start
@@ -41,9 +41,10 @@ Optional: `npm install -g @usebruno/cli` if your repos have Bruno collections.
 **2. Set up the workspace**
 ```bash
 git clone <this repo> ai-office && cd ai-office
-cp -R ~/work/acme services/          # your project folder (or just the repos) goes into services/
+make import                          # paste the path of your project folder (run `pwd` in it): linked, not copied
 cp env.example .env                  # then fill in the tokens IT gave you
 ```
+Prefer a copy? `cp -R ~/work/acme services/` works too (see [Bringing your code](#bringing-your-code)).
 
 **3. Connect Jira, Confluence, GitLab** (each one optional): put the tokens in `.env` (see [Connecting company services](#connecting-company-services)). Leave a service's keys empty to work without it ([Without Jira or GitLab](#without-jira-or-gitlab)).
 
@@ -104,17 +105,34 @@ To also hide the "failed" server in `/mcp`, turn it off on your machine in `.cla
 
 ## Bringing your code
 
-Copy (or move) your project folder into **`services/`**. Everything in it is gitignored except the placeholder `.gitkeep`. Any layout works, with no configuration:
+Link your project folder into **`services/`** with `make import`, or copy (or move) it there. Everything in it is gitignored except the placeholder `.gitkeep`.
 
-| You copy | You get |
+**Link instead of copy: `make import`.** Your code stays where it is and `services/<name>` becomes a link to it, so there is no second copy to keep in sync:
+
+```bash
+cd ~/work/acme && pwd                        # copy the path it prints
+cd ~/ai-office && make import                # paste it at "Path:"; one path per line, Tab completes, empty line to finish
+make import SRC=~/work/acme                  # the same without the prompt
+make import SRC=~/work/acme NAME=acme-v2     # link under another name (default: the folder's name)
+```
+
+- You get `services/acme` → `~/work/acme`, and every layout in the table below works through the link. It lists the git repos it found.
+- Paths with spaces, quotes, `~` and, on WSL, Windows paths (`C:\work\acme`) are accepted. Running it again for the same folder is harmless; a name already used in `services/` is refused (pick another with `NAME=`).
+- It also adds the folder to `permissions.additionalDirectories` in `.claude/settings.local.json`, so Claude edits files there without asking, as it would for any file outside the workspace.
+- Claude works in **your own checkout**: the ticket branch and the edits land in `~/work/acme`. Commit or stash your unfinished work there before `/implement`.
+- Start a new Claude session (or `/clear`) afterwards. `ls -l services/` lists the links; `unlink services/acme` removes one and never touches your folder (do not `rm -r services/acme/`: with the trailing slash it follows the link into your folder).
+
+Any layout works, with no configuration:
+
+| You copy (or link) | You get |
 |---|---|
 | `cp -R ~/work/acme services/` (a folder holding many repos) | `services/acme/<repo>`, also grouped: `services/acme/backend/<repo>` (up to 4 folders deep) |
 | `cp -R ~/work/order-service ~/work/web-app services/` (single repos) | `services/order-service`, `services/web-app` |
 | a monorepo, `cp -R ~/work/platform services/` | one repo `services/platform`; its folders with their own `go.mod` / `package.json` are listed as sub-projects, and a ticket gets one branch in it |
 
-Copy the folder **with its `.git`**: Claude creates the ticket branch in each repo and diffs against it. Repos nested inside other repos (submodules, vendored checkouts) and `node_modules`/`vendor`/`dist`/`build` folders are skipped.
+Copy or link the folder **with its `.git`**: Claude creates the ticket branch in each repo and diffs against it. Repos nested inside other repos (submodules, vendored checkouts) and `node_modules`/`vendor`/`dist`/`build` folders are skipped.
 
-**How Claude finds the repos.** At every session start the `repos-context.sh` hook looks for git repos under `services/`, writes `.claude/context/repos.md` (path, stack go / next / react / node / python / java / rust, current and default branch, sub-projects) and hands Claude the list, so the Orchestrator and every subagent use real paths. Copied something in mid-session? Start a new session (or `/clear`).
+**How Claude finds the repos.** At every session start the `repos-context.sh` hook looks for git repos under `services/`, writes `.claude/context/repos.md` (path, stack go / next / react / node / python / java / rust, current and default branch, sub-projects) and hands Claude the list, so the Orchestrator and every subagent use real paths. Linked folders are followed and their repos marked *linked*; since Grep does not follow links when it searches `services/` as a whole, the agents search each repo path from the index. Copied or linked something in mid-session? Start a new session (or `/clear`).
 
 ## Agents
 
@@ -200,7 +218,7 @@ tools/office/scripts/replay.sh   # demo without Claude Code
 Details: [tools/office/README.md](tools/office/README.md).
 
 ## Personal overrides
-Put them in `.claude/settings.local.json` (gitignored), for example `{"disabledMcpjsonServers": ["gitlab"]}` to turn a server off on your machine, or `{"env": {"CLAUDE_OFFICE_DISABLED": "1"}}` to stop the dashboard feed (`CLAUDE_OFFICE_URL` points it elsewhere). Tokens go in `.env`.
+Put them in `.claude/settings.local.json` (gitignored), for example `{"disabledMcpjsonServers": ["gitlab"]}` to turn a server off on your machine, or `{"env": {"CLAUDE_OFFICE_DISABLED": "1"}}` to stop the dashboard feed (`CLAUDE_OFFICE_URL` points it elsewhere). `make import` adds the folders it links to `permissions.additionalDirectories` there. Tokens go in `.env`.
 
 ## Troubleshooting
 | Symptom | Fix |
@@ -211,7 +229,8 @@ Put them in `.claude/settings.local.json` (gitignored), for example `{"disabledM
 | `/mcp` shows `atlassian` or `gitlab` as failed | fill in the keys in `.env` (the error says which one is empty), check `uv` / `npx` are installed and the proxy settings, then `/mcp` → reconnect. Not using that service? Leave its keys empty and add it to `"disabledMcpjsonServers"` in `.claude/settings.local.json` |
 | `/ticket ABC-123` says Jira is not set up | no Jira on this machine: describe the task instead, `/ticket <what to do>` |
 | `/mcp` shows `db` as failed | `AI_READONLY_MONGODB_URI` in `.env` is empty or wrong, or `npx` (Node ≥ 20.19) is missing; not using the DB? add `"disabledMcpjsonServers": ["db"]` to `.claude/settings.local.json` |
-| Claude does not see a repo | check that it was copied with its `.git` folder and sits at most 4 folders deep in `services/`, then start a new session and look at `.claude/context/repos.md` |
+| Claude does not see a repo | check that it was copied or linked (`make import` lists the repos it finds) with its `.git` folder and sits at most 4 folders deep in `services/`, then start a new session and look at `.claude/context/repos.md` |
+| Claude asks for permission to edit files in a linked repo | the link was made by hand: run `make import SRC=<the folder>` once, which adds it to `additionalDirectories` in `.claude/settings.local.json` |
 | Shipping created no MR for a repo | GitLab is not set up (the report has links to open the MRs by hand), the remote has no `dev`/`stg` branch, or `origin` is not on GitLab; see `.claude/work/<KEY>/ship-log.md` |
 | The Jira comment was not posted | `READ_ONLY_MODE=true` in `.env`, or the Atlassian server is down; the text is in `.claude/work/<KEY>/jira-comment.md` |
 | `/ticket` says another ticket is still open | finish it (`/implement` ends with `/ship`, which closes it) or close it with `/drop KEY` |
