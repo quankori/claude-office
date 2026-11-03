@@ -237,6 +237,29 @@ Put them in `.claude/settings.local.json` (gitignored), for example `{"disabledM
 | A permission prompt takes up to a minute to appear in the terminal | a dashboard tab is open and waits for your answer there; answer it there, close the tab, or set `CLAUDE_OFFICE_REMOTE_APPROVE=0` |
 | A hook blocks something legitimate | read the reason on stderr; add a case to `.claude/hooks/tests/run-guard-tests.sh`, then adjust the hook |
 
+## TODO
+
+Gaps found when checking whether someone outside the team can clone this and use it with a Go + React stack, mostly from one web page. Highest impact first.
+
+**Shipping outside the Jira + GitLab + `dev`/`stg` flow**
+- [ ] Configurable MR targets: `/ship` always targets `dev` and `stg` (`.claude/commands/ship.md`), so a repo with only `main` gets no MR at all. Read the targets from `.env` (e.g. `SHIP_TARGETS=dev,stg`), defaulting to the repo's default branch; keep `git-intent.sh` / `guard-bash.sh` protected branches in step.
+- [ ] GitHub pull requests: with a GitHub remote `/ship` only prints a compare link. Open the PR with `gh pr create` when the remote is GitHub (allowed only under `/implement` / `/ship`, like GitLab MRs), with tests in `run-guard-tests.sh`.
+- [ ] GitHub Issues as a ticket source next to Jira and local tasks (`/ticket #123`), and a result comment on the issue.
+
+**Using it from one web page**
+- [ ] `make start`: one command that checks the machine, builds the UI and serves everything on one port (today `make office-serve`), then opens the browser. Put it first in Quick start instead of `make office` (two ports, dev mode).
+- [ ] `make doctor`: check `jq` (without it every Bash command is blocked), `go`, `node`, `uv`, that `claude` is installed inside Linux/macOS and signed in, that `.env` exists and which services have keys. Show the same checks on the dashboard.
+- [ ] Run `/map-services` and `/review` from the page: the runner accepts only `ticket`, `approve`, `implement`, `ship`, `drop` (`tools/office/server/internal/runner/runner.go`).
+- [ ] Add ticket documents from the page (upload into `documents/<KEY>/`) instead of the file system.
+- [ ] Dashboard language from the browser (`navigator.language`) instead of Vietnamese by default (`tools/office/web/src/farm/view.ts`).
+
+**Open-source housekeeping**
+- [ ] CI in `.github/workflows`: `make hooks-test` and `make office-test` on Ubuntu and macOS (the hooks must keep working with bash 3.2).
+- [ ] Replace `git clone <this repo>` with the real URL; consider renaming the repo to match "AI Office".
+- [ ] Say in README that only Go and React/Next.js have implementer agents: Python/Java/Rust repos are indexed but nobody writes code for them.
+- [ ] Model choice: `.claude/settings.json` pins `"model": "opus"`; with several subagents per ticket a Pro plan hits its limit fast. Document overriding it in `.claude/settings.local.json`, or default to a cheaper model for subagents.
+- [ ] `CONTRIBUTING.md` (how to run the tests, how to add a guard case) and `SECURITY.md`.
+
 ## License
 
 [MIT](LICENSE). Jira, Confluence, GitLab and MongoDB are reached through third-party MCP servers (`mcp-atlassian`, `@zereight/mcp-gitlab`, `mongodb-mcp-server`) that `uvx` / `npx` download at run time under their own licenses; Claude Code needs your own Claude account.
